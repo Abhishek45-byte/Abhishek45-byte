@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Manhwa Studio</title>
+  <meta name="description" content="Turn manhwa/webtoon chapters into long recap videos: automatic panel cropping and effects, AI script and voiceover, memes, music, and YouTube upload." />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm1 2v6h14V5H5Zm0 8v6h6v-6H5Zm8 0v6h6v-6h-6Z"/></svg>
+      <span>Manhwa Studio</span>
+    </div>
+    <ol class="steps" id="steps">
+      <li data-step="1">Chapter</li>
+      <li data-step="2">Script</li>
+      <li data-step="3">Voiceover</li>
+      <li data-step="4">Export</li>
+      <li data-step="5">YouTube</li>
+    </ol>
+    <span class="status" id="status">Ready</span>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT: controls -->
+    <aside class="side">
+      <section class="card">
+        <h2><span class="num">1</span> Upload chapter</h2>
+        <label class="drop" id="chapterDrop">
+          <input type="file" id="chapterInput" accept="image/*" multiple hidden />
+          <input type="file" id="chapterFolderInput" webkitdirectory multiple hidden />
+          <strong>Drop chapter images here</strong>
+          <span>or click to choose. Images are joined top to bottom in file-name order (001.jpg, 002.jpg…). For several chapters, choose a folder with one sub-folder per chapter.</span>
+        </label>
+        <button class="link" id="pickFolder" type="button">Choose a whole folder instead</button>
+        <p class="meta" id="chapterMeta"></p>
+
+        <details class="adv">
+          <summary>Panel detection settings</summary>
+          <div class="field">
+            <label for="optTol">Gutter tolerance <output id="optTolOut"></output></label>
+            <input type="range" id="optTol" min="4" max="40" value="14" />
+            <small>Raise it if JPEG noise stops gutters being found.</small>
+          </div>
+          <div class="field">
+            <label for="optGap">Min gap between panels <output id="optGapOut"></output></label>
+            <input type="range" id="optGap" min="0.3" max="6" step="0.1" value="1.2" />
+          </div>
+          <div class="field">
+            <label for="optMin">Min panel height <output id="optMinOut"></output></label>
+            <input type="range" id="optMin" min="2" max="40" value="8" />
+          </div>
+          <div class="field">
+            <label for="optMax">Split panels taller than <output id="optMaxOut"></output></label>
+            <input type="range" id="optMax" min="1.5" max="8" step="0.1" value="3.2" />
+          </div>
+          <button class="btn" id="redetect" type="button" disabled>Re-detect panels</button>
+        </details>
+      </section>
+
+      <section class="card ai-card">
+        <h2><span class="num">2</span> AI studio</h2>
+        <p class="hint-top">Claude reads every panel and writes the narration; an AI voice speaks it; memes, music and the YouTube description are set up for you.</p>
+        <div class="field">
+          <label for="aiKey">Claude API key</label>
+          <input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off" />
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="aiLang">Language</label>
+            <select id="aiLang">
+              <option value="hinglish">Hinglish</option>
+              <option value="hindi">Hindi</option>
+              <option value="english">English</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="aiSeries">Series name</label>
+            <input type="text" id="aiSeries" placeholder="e.g. Solo Leveling" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="aiStyle">Narration style</label>
+          <input type="text" id="aiStyle" value="energetic, dramatic storyteller who keeps viewers hooked, light humour" />
+        </div>
+        <div class="field">
+          <label for="aiContext">Notes for the AI (optional)</label>
+          <textarea id="aiContext" rows="2" placeholder="Chapter range, main character names, what happened before…"></textarea>
+        </div>
+        <details class="adv">
+          <summary>AI voice</summary>
+          <div class="row2">
+            <div class="field">
+              <label for="ttsProvider">Voice service</label>
+              <select id="ttsProvider">
+                <option value="elevenlabs">ElevenLabs</option>
+                <option value="openai">OpenAI</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ttsVoice">Voice ID / name</label>
+              <input type="text" id="ttsVoice" placeholder="voice id" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="ttsKey">Voice API key</label>
+            <input type="password" id="ttsKey" placeholder="API key" autocomplete="off" />
+            <small id="ttsHelp"></small>
+          </div>
+        </details>
+        <p class="meta" id="aiNote">Keys are saved only in this browser.</p>
+        <button class="btn primary" id="autoMake" type="button" disabled>✨ Auto-make video</button>
+        <div class="btn-row">
+          <button class="btn" id="aiScript" type="button" disabled>Write script</button>
+          <button class="btn" id="aiVoice" type="button" disabled>Make AI voiceover</button>
+        </div>
+        <div class="progress" id="aiProgressWrap" hidden>
+          <div class="bar"><div id="aiProgressBar"></div></div>
+          <div class="progress-row"><span id="aiProgressText"></span><button class="link" id="aiCancel" type="button">Cancel</button></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">3</span> Voiceover</h2>
+        <p class="hint-top">Using your own voice instead? Upload it here and panels sync to its pauses.</p>
+        <label class="drop small" id="voiceDrop">
+          <input type="file" id="voiceInput" accept="audio/*,video/*" multiple hidden />
+          <strong>Upload voiceover</strong>
+          <span>MP3 / WAV / M4A. Panels sync to it automatically. Long narration? Select all parts together (part1, part2…).</span>
+        </label>
+        <p class="meta" id="voiceMeta"></p>
+        <div class="field">
+          <label for="optPauseSens">Pause detection <output id="optPauseSensOut"></output></label>
+          <input type="range" id="optPauseSens" min="0" max="100" value="50" />
+        </div>
+        <div class="field">
+          <label for="optPausePri">Change panels only on pauses <output id="optPausePriOut"></output></label>
+          <input type="range" id="optPausePri" min="0" max="100" value="60" />
+        </div>
+        <button class="btn" id="resync" type="button" disabled>Re-sync to voice</button>
+        <div class="field">
+          <label for="optBase">Seconds per panel (no voiceover) <output id="optBaseOut"></output></label>
+          <input type="range" id="optBase" min="1" max="10" step="0.5" value="3.5" />
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">♪</span> Music &amp; memes</h2>
+        <div class="field">
+          <label for="musicMode">Background music</label>
+          <select id="musicMode">
+            <option value="auto">Automatic, matches the mood (copyright-free)</option>
+            <option value="file">My own music file</option>
+            <option value="none">No music</option>
+          </select>
+        </div>
+        <label class="drop small" id="musicDrop" hidden>
+          <input type="file" id="musicInput" accept="audio/*" hidden />
+          <strong>Upload music</strong>
+          <span>Loops, and gets quieter while the narrator speaks.</span>
+        </label>
+        <p class="meta" id="musicMeta"></p>
+        <div class="field">
+          <label for="optMusicVol">Music volume <output id="optMusicVolOut"></output></label>
+          <input type="range" id="optMusicVol" min="0" max="100" value="25" />
+        </div>
+        <hr />
+        <div class="field">
+          <label for="memeFreq">Meme reactions <output id="memeFreqOut"></output></label>
+          <input type="range" id="memeFreq" min="0" max="100" value="50" />
+          <small>With an AI script, Claude picks the funny / shocking moments. 0 turns memes off.</small>
+        </div>
+        <div class="field">
+          <label for="sfxVol">Meme sound effects <output id="sfxVolOut"></output></label>
+          <input type="range" id="sfxVol" min="0" max="100" value="70" />
+        </div>
+        <label class="drop small" id="memeDrop">
+          <input type="file" id="memeInput" accept="image/*" multiple hidden />
+          <strong>Add your meme images (optional)</strong>
+          <span>Name each file after its reaction: shock, laugh, sus, facepalm, fire, sad, dead, rage, cool, bruh, wow, love (e.g. shock-2.png). Without them, built-in emoji stickers are used.</span>
+        </label>
+        <p class="meta" id="memeMeta"></p>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">4</span> Video &amp; export</h2>
+        <div class="row2">
+          <div class="field">
+            <label for="optFormat">Format</label>
+            <select id="optFormat">
+              <option value="landscape">16:9 YouTube</option>
+              <option value="portrait">9:16 Shorts / Reels</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="optRes">Quality</label>
+            <select id="optRes">
+              <option value="720">720p HD</option>
+              <option value="1080" selected>1080p Full HD</option>
+              <option value="1440">1440p 2K</option>
+              <option value="2160">2160p 4K</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="optFps">Frame rate</label>
+            <select id="optFps">
+              <option value="30">30 fps</option>
+              <option value="24">24 fps</option>
+              <option value="60">60 fps</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="optBg">Background</label>
+            <select id="optBg">
+              <option value="blur">Blurred panel</option>
+              <option value="black">Black</option>
+              <option value="white">White</option>
+            </select>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="optShadow" checked /> Panel shadow</label>
+        <label class="check"><input type="checkbox" id="optVignette" checked /> Soft vignette</label>
+        <div class="field">
+          <label for="optWatermark">Channel name / watermark</label>
+          <input type="text" id="optWatermark" placeholder="@yourchannel" maxlength="40" />
+        </div>
+        <button class="btn primary" id="exportBtn" type="button" disabled>Export video</button>
+        <div class="progress" id="progressWrap" hidden>
+          <div class="bar"><div id="progressBar"></div></div>
+          <div class="progress-row"><span id="progressText"></span><button class="link" id="cancelBtn" type="button">Cancel</button></div>
+        </div>
+        <p class="meta" id="exportNote"></p>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">5</span> YouTube</h2>
+        <details class="adv" id="ytSetup">
+          <summary>One-time setup (Google client ID)</summary>
+          <ol class="steps-list">
+            <li>Open console.cloud.google.com, create a project, enable <b>YouTube Data API v3</b>.</li>
+            <li>OAuth consent screen: External, add yourself as a test user.</li>
+            <li>Credentials → Create OAuth client ID → <b>Web application</b>, add this site's address (e.g. https://yourname.github.io) under Authorised JavaScript origins.</li>
+            <li>Paste the client ID below.</li>
+          </ol>
+          <div class="field">
+            <label for="ytClientId">Google OAuth client ID</label>
+            <input type="text" id="ytClientId" placeholder="xxxx.apps.googleusercontent.com" />
+          </div>
+        </details>
+        <button class="btn" id="ytConnect" type="button">Connect YouTube channel</button>
+        <p class="meta" id="ytChannel"></p>
+        <div class="field">
+          <label for="ytTitle">Title <output id="ytTitleCount"></output></label>
+          <input type="text" id="ytTitle" maxlength="100" />
+        </div>
+        <div class="field">
+          <label for="ytDesc">Description</label>
+          <textarea id="ytDesc" rows="6"></textarea>
+        </div>
+        <div class="field">
+          <label for="ytTags">Tags (comma separated)</label>
+          <textarea id="ytTags" rows="2"></textarea>
+        </div>
+        <p class="meta" id="ytNiche"></p>
+        <button class="btn" id="aiMeta" type="button" disabled>Write title, description &amp; tags with AI</button>
+        <div class="thumb-wrap" id="thumbWrap" hidden>
+          <canvas id="thumbCanvas" width="1280" height="720"></canvas>
+          <div class="btn-row">
+            <input type="text" id="thumbText" placeholder="Thumbnail text" />
+            <button class="btn" id="thumbRedo" type="button">Update</button>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="ytPrivacy">Visibility</label>
+            <select id="ytPrivacy">
+              <option value="private">Private</option>
+              <option value="unlisted">Unlisted</option>
+              <option value="public">Public</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ytCategory">Category</label>
+            <select id="ytCategory">
+              <option value="24">Entertainment</option>
+              <option value="1">Film &amp; Animation</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="ytSchedule">Schedule (optional)</label>
+          <input type="datetime-local" id="ytSchedule" />
+        </div>
+        <label class="check"><input type="checkbox" id="ytKids" /> Made for kids</label>
+        <label class="check"><input type="checkbox" id="ytSynthetic" /> Mark as altered / synthetic content</label>
+        <label class="check"><input type="checkbox" id="ytAuto" /> Upload automatically when export finishes</label>
+        <button class="btn primary" id="ytUpload" type="button" disabled>Upload to YouTube</button>
+        <input type="file" id="ytFile" accept="video/*" hidden />
+        <button class="link" id="ytPickFile" type="button">Upload a video file from this computer instead</button>
+        <div class="progress" id="ytProgressWrap" hidden>
+          <div class="bar"><div id="ytProgressBar"></div></div>
+          <div class="progress-row"><span id="ytProgressText"></span><button class="link" id="ytCancel" type="button">Cancel</button></div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- RIGHT: preview + panels -->
+    <section class="work">
+      <div class="card preview-card">
+        <div class="preview-wrap" id="previewWrap">
+          <canvas id="preview" width="960" height="540"></canvas>
+          <div class="empty" id="previewEmpty">Upload a chapter to start.</div>
+        </div>
+        <div class="transport">
+          <button class="btn icon" id="playBtn" type="button" disabled aria-label="Play">
+            <svg viewBox="0 0 24 24" width="18" height="18"><path id="playIcon" fill="currentColor" d="M8 5v14l11-7z"/></svg>
+          </button>
+          <span class="time" id="timeLabel">0:00 / 0:00</span>
+          <span class="nowpanel" id="nowPanel"></span>
+          <label class="zoom">Timeline zoom <input type="range" id="tlZoom" min="4" max="120" value="24" /></label>
+        </div>
+        <div class="timeline" id="tlScroll"><canvas id="tlCanvas"></canvas></div>
+        <p class="hint">Drag the lines between panels on the timeline to move a panel change (they snap to pauses). Shaded areas are pauses in the voiceover.</p>
+      </div>
+
+      <div class="card">
+        <div class="panels-head">
+          <h2><span class="num">▦</span> Panels <span class="count" id="panelCount"></span></h2>
+          <div class="panels-actions">
+            <button class="btn" id="reauto" type="button" disabled>Re-apply auto effects</button>
+          </div>
+        </div>
+        <div class="panels" id="panels"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="vendor/mp4-muxer.js"></script>
+  <script src="vendor/anthropic-sdk.js"></script>
+  <script src="js/strip.js"></script>
+  <script src="js/analyze.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/timeline.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/tts.js"></script>
+  <script src="js/memes.js"></script>
+  <script src="js/music.js"></script>
+  <script src="js/youtube.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

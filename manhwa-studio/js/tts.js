@@ -1,0 +1,174 @@
+/*
+ * tts.js — AI voiceover. Each panel's narration is spoken separately, so every
+ * panel stays on screen for exactly as long as its line takes.
+ * Providers: ElevenLabs (most natural, good Hindi) or OpenAI.
+ */
+(function () {
+  const MS = (window.MS = window.MS || {});
+
+  MS.TTS_PROVIDERS = {
+    elevenlabs: 'ElevenLabs',
+    openai: 'OpenAI',
+  };
+
+  async function synthElevenLabs(cfg, text, prev, next, signal) {
+    const voice = encodeURIComponent(cfg.voice || 'pNInz6obpgDQGcFmaJgB');
+    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
+      method: 'POST',
+      signal,
+      headers: { 'xi-api-key': cfg.key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      body: JSON.stringify({
+        text,
+        model_id: cfg.model || 'eleven_multilingual_v2',
+        previous_text: prev || undefined,
+        next_text: next || undefined,
+        voice_settings: { stability: 0.42, similarity_boost: 0.8, style: 0.25, use_speaker_boost: true },
+      }),
+    });
+    if (!res.ok) throw httpError('ElevenLabs', res, await res.text().catch(() => ''));
+    return res.arrayBuffer();
+  }
+
+  async function synthOpenAI(cfg, text, prev, next, signal) {
+    const res = await fetch('https://api.openai.com/v1/audio/speech', {
+      method: 'POST',
+      signal,
+      headers: { Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: cfg.model || 'gpt-4o-mini-tts',
+        voice: cfg.voice || 'onyx',
+        input: text,
+        instructions:
+          cfg.instructions ||
+          'Energetic YouTube storyteller narrating a manhwa recap. Natural, expressive, varied pace; build tension on dramatic lines.',
+        response_format: 'mp3',
+      }),
+    });
+    if (!res.ok) throw httpError('OpenAI', res, await res.text().catch(() => ''));
+    return res.arrayBuffer();
+  }
+
+  function httpError(name, res, body) {
+    const e = new Error(
+      res.status === 401 ? `${name} API key is not valid.` :
+      res.status === 429 ? `${name} rate limit or quota reached.` :
+      `${name} error ${res.status}: ${body.slice(0, 200)}`
+    );
+    e.status = res.status;
+    return e;
+  }
+
+  async function synth(cfg, text, prev, next, signal) {
+    const fn = cfg.provider === 'openai' ? synthOpenAI : synthElevenLabs;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await fn(cfg, text, prev, next, signal);
+      } catch (e) {
+        if (e.name === 'AbortError' || e.status === 401 || e.status === 400 || attempt >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
+      }
+    }
+  }
+
+  let ctx = null;
+  async function decodeToMono(ab) {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: MS.SAMPLE_RATE });
+    const buf = await ctx.decodeAudioData(ab);
+    const c0 = buf.getChannelData(0), c1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
+    const out = new Int16Array(buf.length);
+    for (let i = 0; i < buf.length; i++) {
+      const v = c1 ? (c0[i] + c1[i]) * 0.5 : c0[i];
+      out[i] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767);
+    }
+    return trimSilence(out);
+  }
+
+  /** Trim leading/trailing near-silence so our own gaps control the pacing. */
+  function trimSilence(a) {
+    const thr = 400;
+    let s = 0, e = a.length;
+    while (s < e && Math.abs(a[s]) < thr) s++;
+    while (e > s && Math.abs(a[e - 1]) < thr) e--;
+    s = Math.max(0, s - 960); // keep 20 ms
+    e = Math.min(a.length, e + 2400); // keep 50 ms tail
+    return a.slice(s, e);
+  }
+
+  /**
+   * Speak every panel's narration. Stores the clip on p.clip (Int16 mono, 48 kHz).
+   * cfg: { provider, key, voice, model, instructions }
+   */
+  MS.voiceAllPanels = async function (panels, cfg, onProgress, signal) {
+    if (!cfg.key) throw new Error('Add your voice API key first.');
+    const todo = panels.map((p, i) => i).filter((i) => panels[i].narration && (!panels[i].clip || panels[i].clipText !== panels[i].narration));
+    let done = 0;
+    const worker = async () => {
+      while (todo.length) {
+        if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        const i = todo.shift();
+        const p = panels[i];
+        const prev = panels[i - 1] && panels[i - 1].narration;
+        const next = panels[i + 1] && panels[i + 1].narration;
+        const ab = await synth(cfg, p.narration, prev, next, signal);
+        p.clip = await decodeToMono(ab);
+        p.clipText = p.narration;
+        done++;
+        onProgress && onProgress(done, done + todo.length, `Voicing panel ${i + 1} (${done} done)…`);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+  };
+
+  /** Pause after a panel's line, varied a little by mood so the pacing feels natural. */
+  function gapAfter(p, i) {
+    const base = { action: 0.28, tense: 0.35, funny: 0.4, calm: 0.55, sad: 0.65, dark: 0.55, mystery: 0.6, epic: 0.4, romantic: 0.6 }[p.mood] || 0.45;
+    const jitter = ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 0.12; // stable pseudo-random
+    return base + Math.abs(jitter);
+  }
+
+  /**
+   * Join the panel clips into one voice track. Panels without a clip get a short
+   * silent hold. Sets p.aiDur and returns a voice object like decodeVoiceFiles().
+   */
+  MS.buildAiVoiceTrack = function (panels) {
+    const sr = MS.SAMPLE_RATE;
+    const lead = Math.round(0.12 * sr);
+    let len = 0;
+    const plan = panels.map((p, i) => {
+      const clip = p.clip && p.clipText === p.narration ? p.clip : null;
+      const hold = clip ? 0 : Math.round((p.narration ? 2.2 : 1.6) * sr);
+      const body = clip ? clip.length : hold;
+      const n = Math.max(Math.round(1.2 * sr), lead + body + Math.round(gapAfter(p, i) * sr));
+      const at = len;
+      len += n;
+      return { clip, at, n };
+    });
+    const data = new Int16Array(len);
+    plan.forEach(({ clip, at, n }, i) => {
+      if (clip) data.set(clip.subarray(0, Math.min(clip.length, n - lead)), at + lead);
+      panels[i].aiDur = n / sr;
+    });
+    const wav = makeWav(data, sr);
+    return {
+      data,
+      sampleRate: sr,
+      length: len,
+      duration: len / sr,
+      ai: true,
+      parts: [{ name: 'AI voiceover', file: wav, offset: 0, duration: len / sr }],
+    };
+  };
+
+  /** 16-bit mono WAV Blob (for preview playback and download). */
+  function makeWav(data, sr) {
+    const header = new ArrayBuffer(44);
+    const v = new DataView(header);
+    const str = (o, s) => [...s].forEach((ch, k) => v.setUint8(o + k, ch.charCodeAt(0)));
+    str(0, 'RIFF'); v.setUint32(4, 36 + data.byteLength, true); str(8, 'WAVE');
+    str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, data.byteLength, true);
+    return new Blob([header, data], { type: 'audio/wav' });
+  }
+  MS.makeWav = makeWav;
+})();

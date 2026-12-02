@@ -1,0 +1,946 @@
+/*
+ * app.js — UI wiring: upload → detect panels → auto effects → AI script →
+ * AI voiceover (or your own) → memes + music → preview → export → YouTube.
+ */
+(function () {
+  const MS = window.MS;
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    strip: null,
+    an: null,
+    panels: [],
+    nextId: 1,
+    voice: null, va: null, pa: null,
+    musicFile: null, musicUrl: null, autoMusic: null,
+    env: null,
+    time: 0,
+    playing: false,
+    exporting: null,
+    scripted: false, // panels have an AI script
+    aiDirty: false, // AI voice track needs rebuilding
+    aiTask: null,
+    lastVideo: null,
+    uploading: null,
+  };
+  const proj = { strip: null, an: null, panels: state.panels, style: {} };
+
+  /* ---------------- helpers ---------------- */
+  const fmt = (s) => {
+    s = Math.max(0, s);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
+  };
+  const setStatus = (t) => ($('status').textContent = t);
+  const total = () => {
+    const P = state.panels;
+    return P.length ? P[P.length - 1].start + P[P.length - 1].dur : 0;
+  };
+  const isPortrait = () => $('optFormat').value === 'portrait';
+  const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  const store = {
+    get(k) { try { return localStorage.getItem('ms.' + k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem('ms.' + k, v); } catch (e) { /* private mode */ } },
+  };
+
+  function bindRange(id, fmtFn, onChange) {
+    const el = $(id), out = $(id + 'Out');
+    const upd = () => out && (out.textContent = fmtFn(+el.value));
+    el.addEventListener('input', upd);
+    if (onChange) el.addEventListener('change', onChange);
+    upd();
+  }
+
+  function readStyle() {
+    proj.style = {
+      background: $('optBg').value,
+      bgDim: 0.45,
+      shadow: $('optShadow').checked,
+      vignette: $('optVignette').checked,
+      watermark: $('optWatermark').value.trim(),
+    };
+  }
+  const memesOn = () => +$('memeFreq').value > 0;
+
+  function markSteps() {
+    const done = {
+      1: !!state.strip,
+      2: state.scripted,
+      3: !!state.voice,
+      4: !!state.lastVideo || document.querySelector('#steps li[data-step="4"]').dataset.exported === '1',
+      5: !!state.uploadedId,
+    };
+    document.querySelectorAll('#steps li').forEach((li) => li.classList.toggle('done', !!done[li.dataset.step]));
+    const has = state.panels.length > 0;
+    ['playBtn', 'exportBtn', 'reauto', 'autoMake', 'aiScript'].forEach((id) => ($(id).disabled = !has || !!state.aiTask));
+    $('aiVoice').disabled = !has || !state.scripted || !!state.aiTask;
+    $('aiMeta').disabled = !has || !state.scripted || !!state.aiTask;
+    $('ytUpload').disabled = !state.lastVideo || !!state.uploading;
+  }
+
+  function setupDrop(dropId, inputId, handler) {
+    const drop = $(dropId), input = $(inputId);
+    input.addEventListener('change', () => input.files.length && handler(input.files));
+    ['dragenter', 'dragover'].forEach((ev) =>
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); })
+    );
+    ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer.files.length) handler(e.dataTransfer.files);
+    });
+  }
+
+  /* ---------------- chapter ---------------- */
+  async function loadChapter(files) {
+    try {
+      pause();
+      setStatus('Loading images…');
+      const { strip, an } = await MS.loadStrip(files, (i, n) => setStatus(`Loading images ${i}/${n}…`));
+      MS.clearPanelCache();
+      state.strip = proj.strip = strip;
+      state.an = proj.an = an;
+      const folders = new Set(strip.images.map((im) => im.name.includes('/') ? im.name.slice(0, im.name.lastIndexOf('/')) : ''));
+      $('chapterMeta').textContent =
+        `${strip.images.length} image(s)` + (folders.size > 1 ? ` from ${folders.size} folders` : '') +
+        ` · ${Math.round(strip.W)} × ${Math.round(strip.H)} px strip`;
+      $('redetect').disabled = false;
+      await detect();
+    } catch (e) {
+      console.error(e);
+      setStatus('Error: ' + e.message);
+    }
+  }
+
+  function detectOpts() {
+    return {
+      tol: +$('optTol').value,
+      minGap: +$('optGap').value / 100,
+      minPanel: +$('optMin').value / 100,
+      maxRatio: +$('optMax').value,
+    };
+  }
+
+  async function detect() {
+    if (!state.strip) return;
+    setStatus('Finding panels…');
+    await nextFrame();
+    const raw = MS.detectPanels(state.strip, state.an, detectOpts());
+    MS.clearPanelCache();
+    state.panels.length = 0;
+    state.shown = 0;
+    state.scripted = false;
+    if (state.voice && state.voice.ai) dropVoice();
+    for (const r of raw) state.panels.push(makePanel(r));
+    MS.autoAssign(state.panels, isPortrait());
+    applyTiming();
+    renderPanels();
+    seek(0);
+    setStatus(`Found ${state.panels.length} panels`);
+    $('previewEmpty').hidden = state.panels.length > 0;
+    markSteps();
+  }
+
+  function makePanel(r) {
+    const p = { id: state.nextId++, y0: r.y0, y1: r.y1, x0: r.x0, x1: r.x1, locked: false, narration: '', mood: null, meme: null };
+    refreshPanel(p);
+    return p;
+  }
+  function refreshPanel(p) {
+    p.feats = MS.panelFeatures(state.an, p);
+  }
+
+  /* ---------------- timing ---------------- */
+  function rebuildAiVoice() {
+    if (state.voice && state.voice.parts) state.voice.parts.forEach((x) => x.url && URL.revokeObjectURL(x.url));
+    const V = MS.buildAiVoiceTrack(state.panels);
+    V.parts.forEach((x) => (x.url = URL.createObjectURL(x.file)));
+    state.voice = V;
+    state.vPart = -1;
+    state.va = MS.analyzeVoice(V);
+    state.pa = MS.findPauses(state.va, 0.5);
+    state.aiDirty = false;
+    const voiced = state.panels.filter((p) => p.clip && p.clipText === p.narration).length;
+    $('voiceMeta').innerHTML = `<span class="voiced">AI voiceover</span> · ${fmt(V.duration)} · ${voiced}/${state.panels.length} panels voiced · <a href="${V.parts[0].url}" download="ai-voiceover.wav">download</a>`;
+  }
+
+  function dropVoice() {
+    if (state.voice && state.voice.parts) state.voice.parts.forEach((x) => x.url && URL.revokeObjectURL(x.url));
+    state.voice = state.va = state.pa = null;
+    $('voiceMeta').textContent = '';
+  }
+
+  function applyTiming() {
+    const P = state.panels;
+    if (!P.length) return;
+    let durs;
+    if (state.voice && state.voice.ai) {
+      if (state.aiDirty || P.some((p) => p.aiDur == null)) rebuildAiVoice();
+      durs = P.map((p) => p.aiDur);
+    } else if (state.voice) {
+      const weights = P.map((p) => Math.max(0.1, +p.weight || 1));
+      durs = MS.syncToVoice(weights, state.voice.duration, state.pa, { pausePriority: +$('optPausePri').value / 100 });
+    } else {
+      const weights = P.map((p) => Math.max(0.1, +p.weight || 1) * (p.narration ? 0.6 + p.narration.length / 90 : 1));
+      durs = MS.durationsFromWeights(weights, +$('optBase').value);
+    }
+    P.forEach((p, i) => (p.dur = durs[i]));
+    MS.layoutTimes(P);
+    if (!state.scripted) MS.autoMemes(P, +$('memeFreq').value / 100);
+    rebuildEnvelope();
+    refreshAutoMusic();
+    timeline.setData(P, state.va, state.pa ? state.pa.pauses : []);
+    updateCardTimes();
+    updateTimeLabel();
+    drawPreview();
+  }
+
+  /* ---------------- music ---------------- */
+  const musicMode = () => $('musicMode').value;
+  function currentMusic() {
+    if (musicMode() === 'auto') return state.autoMusic;
+    if (musicMode() === 'file') return state.musicFile;
+    return null;
+  }
+
+  function rebuildEnvelope() {
+    const frames = Math.ceil((total() + 2) / MS.FRAME);
+    state.env = currentMusic() || musicMode() === 'auto'
+      ? MS.duckEnvelope(state.voice ? state.pa : null, frames, +$('optMusicVol').value / 100)
+      : null;
+  }
+
+  let musicSeq = 0;
+  async function refreshAutoMusic() {
+    if (musicMode() !== 'auto' || !state.panels.length) return;
+    const seq = ++musicSeq;
+    await new Promise((r) => setTimeout(r, 150)); // debounce
+    if (seq !== musicSeq) return;
+    try {
+      const m = await MS.buildAutoMusic(state.panels);
+      if (seq !== musicSeq) return;
+      state.autoMusic = m;
+      autoPlayer.stop();
+      const moods = [...new Set(m.sections.map((s) => MS.MUSIC_MOODS[s.mood]))];
+      $('musicMeta').textContent = `Automatic soundtrack · ${m.sections.length} section(s): ${moods.join(', ')}`;
+    } catch (e) {
+      console.error(e);
+      $('musicMeta').textContent = 'Could not build automatic music: ' + e.message;
+    }
+  }
+
+  async function loadMusic(files) {
+    const f = files[0];
+    try {
+      setStatus('Decoding music…');
+      state.musicFile = await MS.decodeMusic(f);
+      if (state.musicUrl) URL.revokeObjectURL(state.musicUrl);
+      state.musicUrl = URL.createObjectURL(f);
+      musicEl.src = state.musicUrl;
+      $('musicMeta').textContent = `${f.name} · ${fmt(state.musicFile.duration)}`;
+      rebuildEnvelope();
+      setStatus('Music added');
+    } catch (e) {
+      console.error(e);
+      setStatus('Could not read that music file');
+    }
+  }
+
+  /* ---------------- panel cards ---------------- */
+  const optionsHtml = (map, val) =>
+    Object.entries(map).map(([k, v]) => `<option value="${k}"${k === val ? ' selected' : ''}>${v}</option>`).join('');
+  const memeOptions = (val) =>
+    `<option value="">No meme</option>` +
+    Object.keys(MS.MEMES).map((k) => `<option value="${k}"${k === val ? ' selected' : ''}>${MS.MEMES[k].emoji} ${k}</option>`).join('');
+
+  const PAGE = 120;
+  state.shown = PAGE;
+  function renderPanels(keepShown) {
+    const wrap = $('panels');
+    wrap.innerHTML = '';
+    if (!keepShown) state.shown = Math.max(PAGE, state.shown);
+    state.activeIdx = -1;
+    $('panelCount').textContent = state.panels.length ? `(${state.panels.length})` : '';
+    appendCards(0, Math.min(state.panels.length, state.shown));
+  }
+
+  function appendCards(from, to) {
+    const wrap = $('panels');
+    const old = $('moreBtn');
+    if (old) old.remove();
+    state.panels.slice(from, to).forEach((p, k) => {
+      const i = from + k;
+      const card = document.createElement('div');
+      card.className = 'pcard';
+      card.dataset.id = p.id;
+      card.innerHTML = `
+        <div class="pthumb" title="Preview this panel">
+          <span class="pbadge">#${i + 1}</span>
+          <span class="ptime"></span>
+        </div>
+        <div class="pbody">
+          <label>Narration ${p.clip && p.clipText === p.narration ? '<span class="voiced">voiced</span>' : ''}
+            <textarea data-k="narration" placeholder="AI writes this, or type your own">${esc(p.narration || '')}</textarea></label>
+          <label>Camera ${p.locked ? '' : '<span class="auto-tag">auto</span>'}
+            <select data-k="motion">${optionsHtml(MS.MOTIONS, p.motion)}</select></label>
+          <label>Filter <select data-k="filter">${optionsHtml(MS.FILTERS, p.filter)}</select></label>
+          <label>Transition in <select data-k="transition">${optionsHtml(MS.TRANSITIONS, p.transition)}</select></label>
+          <label>Meme <select data-k="meme">${memeOptions(p.meme && p.meme.tag)}</select></label>
+          <label>Time weight <input type="number" data-k="weight" min="0.1" max="10" step="0.1" value="${p.weight}" /></label>
+          <div class="pbtns">
+            <button type="button" data-a="merge" title="Merge with next panel"${i === state.panels.length - 1 ? ' disabled' : ''}>Merge ↓</button>
+            <button type="button" data-a="split" title="Split into two panels">Split</button>
+            <button type="button" data-a="del" class="del" title="Remove panel">Delete</button>
+          </div>
+        </div>`;
+      card.querySelector('.pthumb').prepend(MS.makeThumb(state.an, p));
+      card.querySelector('.pthumb').addEventListener('click', () => seek(p.start + 0.05, true));
+      card.querySelectorAll('select').forEach((sel) =>
+        sel.addEventListener('change', () => {
+          if (sel.dataset.k === 'meme') {
+            p.meme = sel.value ? { tag: sel.value, caption: '' } : null;
+            p.memeLocked = true;
+          } else {
+            p[sel.dataset.k] = sel.value;
+            p.locked = true;
+            const tag = card.querySelector('.auto-tag');
+            if (tag) tag.remove();
+          }
+          seek(p.start + 0.05, true);
+        })
+      );
+      card.querySelector('textarea[data-k="narration"]').addEventListener('change', (e) => {
+        p.narration = e.target.value.trim();
+        if (state.voice && state.voice.ai) { state.aiDirty = true; applyTiming(); }
+        else if (!state.voice) applyTiming();
+        setStatus(state.voice && state.voice.ai ? 'Narration changed — press "Make AI voiceover" to re-voice the changed panels' : 'Narration updated');
+      });
+      card.querySelector('input[data-k="weight"]').addEventListener('change', (e) => {
+        p.weight = Math.max(0.1, +e.target.value || 1);
+        applyTiming();
+      });
+      card.querySelectorAll('button[data-a]').forEach((b) =>
+        b.addEventListener('click', () => panelAction(b.dataset.a, i))
+      );
+      wrap.appendChild(card);
+    });
+    state.shown = to;
+    if (to < state.panels.length) {
+      const more = document.createElement('button');
+      more.id = 'moreBtn';
+      more.type = 'button';
+      more.className = 'btn more';
+      more.textContent = `Show ${Math.min(PAGE, state.panels.length - to)} more (${state.panels.length - to} left)`;
+      more.addEventListener('click', () => appendCards(to, Math.min(state.panels.length, to + PAGE)));
+      wrap.appendChild(more);
+    }
+    updateCardTimes();
+  }
+
+  function updateCardTimes() {
+    const cards = $('panels').children;
+    state.panels.forEach((p, i) => {
+      const c = cards[i];
+      if (c && c.classList.contains('pcard')) c.querySelector('.ptime').textContent = `${fmt(p.start)} · ${p.dur.toFixed(1)}s`;
+    });
+  }
+
+  function panelAction(a, i) {
+    const P = state.panels;
+    if (a === 'del') {
+      P.splice(i, 1);
+    } else if (a === 'merge' && i < P.length - 1) {
+      const p = P[i], q = P[i + 1];
+      p.y0 = Math.min(p.y0, q.y0); p.y1 = Math.max(p.y1, q.y1);
+      p.x0 = Math.min(p.x0, q.x0); p.x1 = Math.max(p.x1, q.x1);
+      p.weight = Math.round((p.weight + q.weight) * 100) / 100;
+      if (q.narration) {
+        p.narration = [p.narration, q.narration].filter(Boolean).join(' ');
+        if (p.clip && q.clip) { const c = new Int16Array(p.clip.length + q.clip.length); c.set(p.clip); c.set(q.clip, p.clip.length); p.clip = c; p.clipText = p.narration; }
+      }
+      p.meme = p.meme || q.meme;
+      refreshPanel(p);
+      P.splice(i + 1, 1);
+    } else if (a === 'split') {
+      const [a1, b1] = MS.splitPanel(state.strip, state.an, P[i]);
+      const p1 = makePanel(a1), p2 = makePanel(b1);
+      for (const k of ['motion', 'filter', 'transition', 'mood']) { p1[k] = P[i][k]; p2[k] = P[i][k]; }
+      Object.assign(p1, { narration: P[i].narration, clip: P[i].clip, clipText: P[i].clipText, meme: P[i].meme });
+      p2.transition = 'fade';
+      p1.weight = p2.weight = Math.max(0.5, Math.round((P[i].weight / 2) * 100) / 100);
+      P.splice(i, 1, p1, p2);
+    }
+    MS.clearPanelCache();
+    state.aiDirty = true;
+    applyTiming();
+    renderPanels();
+    $('previewEmpty').hidden = P.length > 0;
+    markSteps();
+  }
+
+  /* ---------------- your own voiceover ---------------- */
+  function voiceMeta() {
+    const V = state.voice;
+    const name = V.parts.length > 1 ? `${V.parts.length} parts` : V.parts[0].name;
+    $('voiceMeta').textContent = `${name} · ${fmt(V.duration)} · ${state.pa.pauses.length} pauses found`;
+  }
+
+  async function loadVoice(files) {
+    try {
+      pause();
+      setStatus('Decoding voiceover…');
+      dropVoice();
+      const V = await MS.decodeVoiceFiles(files, (i, n, name) =>
+        setStatus(n > 1 ? `Decoding voiceover part ${i + 1}/${n}: ${name}…` : 'Decoding voiceover…')
+      );
+      V.parts.forEach((p) => (p.url = URL.createObjectURL(p.file)));
+      state.voice = V;
+      state.vPart = -1;
+      state.va = MS.analyzeVoice(V);
+      state.pa = MS.findPauses(state.va, +$('optPauseSens').value / 100);
+      voiceMeta();
+      $('resync').disabled = false;
+      applyTiming();
+      setStatus(state.panels.length ? `Synced ${state.panels.length} panels to voiceover` : 'Voiceover loaded — now upload the chapter');
+      markSteps();
+    } catch (e) {
+      console.error(e);
+      setStatus(e.message || 'Could not read that audio file');
+    }
+  }
+
+  function resync() {
+    if (!state.va || (state.voice && state.voice.ai)) return;
+    state.pa = MS.findPauses(state.va, +$('optPauseSens').value / 100);
+    voiceMeta();
+    applyTiming();
+    setStatus('Re-synced to voiceover');
+  }
+
+  /* ---------------- AI ---------------- */
+  function aiSettings() {
+    return {
+      apiKey: $('aiKey').value.trim(),
+      language: $('aiLang').value,
+      style: $('aiStyle').value.trim(),
+      title: $('aiSeries').value.trim(),
+      context: $('aiContext').value.trim(),
+      channel: MS.YT.channel && MS.YT.channel.title,
+    };
+  }
+  function ttsSettings() {
+    return { provider: $('ttsProvider').value, key: $('ttsKey').value.trim(), voice: $('ttsVoice').value.trim() };
+  }
+  function ttsHelp() {
+    $('ttsHelp').textContent = $('ttsProvider').value === 'openai'
+      ? 'OpenAI voices: onyx, ash, ballad, coral, echo, fable, nova, sage, shimmer, verse.'
+      : 'Paste a voice ID from your ElevenLabs voice library (multilingual voices handle Hindi). Empty = default narrator voice.';
+  }
+
+  function aiProgress(f, text) {
+    $('aiProgressWrap').hidden = false;
+    $('aiProgressBar').style.width = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + '%';
+    $('aiProgressText').textContent = text;
+    setStatus(text);
+  }
+
+  async function runAi(kind) {
+    if (state.aiTask) return;
+    const P = state.panels;
+    if (!P.length) return;
+    const s = aiSettings();
+    if ((kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
+    if (kind === 'script' || kind === 'all') {
+      const cost = MS.estimateScriptCost(P.length);
+      if (!confirm(`Claude will read ${P.length} panels and write the script.\nEstimated Claude cost: about $${cost.toFixed(2)} (charged to your API key).\n\nContinue?`)) return;
+    }
+    const ctrl = new AbortController();
+    state.aiTask = ctrl;
+    markSteps();
+    pause();
+    try {
+      if (kind === 'script' || kind === 'all') {
+        await MS.writeScript(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
+        state.scripted = true;
+        P.forEach((p) => (p.memeLocked = false));
+        if (state.voice && state.voice.ai) state.aiDirty = true;
+        applyTiming();
+        renderPanels(true);
+        markSteps();
+      }
+      if (kind === 'voice' || kind === 'all') {
+        const t = ttsSettings();
+        if (!t.key) {
+          aiProgress(1, kind === 'all' ? 'Script ready. Add a voice API key (AI voice section) to make the voiceover.' : 'Add your voice API key first (AI voice section).');
+          if (kind === 'voice') return;
+        } else {
+          await MS.voiceAllPanels(P, t, (d, n, text) => aiProgress(d / Math.max(1, n), text), ctrl.signal);
+          if (state.voice && !state.voice.ai) dropVoice();
+          state.voice = { ai: true };
+          state.aiDirty = true;
+          applyTiming();
+          renderPanels(true);
+          markSteps();
+        }
+      }
+      if (kind === 'all' || kind === 'meta') {
+        aiProgress(0.95, 'Writing title, description and tags…');
+        await writeMeta();
+      }
+      aiProgress(1, kind === 'all' ? 'Done! Preview it, then Export. Upload to YouTube after export.' : 'Done');
+    } catch (e) {
+      console.error(e);
+      aiProgress(0, e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + (e.message || e));
+    } finally {
+      state.aiTask = null;
+      markSteps();
+    }
+  }
+
+  async function writeMeta() {
+    const meta = await MS.writeMetadata(proj, aiSettings());
+    state.meta = meta;
+    $('ytTitle').value = meta.title;
+    $('ytDesc').value = meta.description;
+    $('ytTags').value = meta.tags.join(', ');
+    $('ytNiche').textContent = `Niche: ${meta.niche} · ${meta.hashtags.join(' ')}`;
+    $('thumbText').value = meta.thumbnail_text;
+    updateTitleCount();
+    await drawThumb(meta.thumbnail_panel - 1, meta.thumbnail_text);
+  }
+
+  async function drawThumb(panelIndex, text) {
+    if (!state.panels.length) return;
+    const idx = panelIndex >= 0 ? panelIndex : state.thumbPanel || 0;
+    state.thumbPanel = idx;
+    const cv = await MS.makeThumbnail(proj, idx, text);
+    const out = $('thumbCanvas');
+    out.getContext('2d').drawImage(cv, 0, 0);
+    $('thumbWrap').hidden = false;
+    state.thumbReady = true;
+  }
+
+  const updateTitleCount = () => ($('ytTitleCount').textContent = `${$('ytTitle').value.length}/100`);
+
+  /* ---------------- preview ---------------- */
+  const pv = $('preview');
+  const pctx = pv.getContext('2d', { alpha: false });
+  const voiceEl = new Audio();
+  const musicEl = new Audio();
+  musicEl.loop = true;
+  const autoPlayer = new MS.AutoMusicPlayer();
+  let sfxCtx = null;
+
+  function playSfx(name) {
+    if (!sfxCtx) sfxCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: MS.SAMPLE_RATE });
+    const data = MS.getSfx(name);
+    const b = sfxCtx.createBuffer(1, data.length, MS.SAMPLE_RATE);
+    b.getChannelData(0).set(data);
+    const src = sfxCtx.createBufferSource();
+    const g = sfxCtx.createGain();
+    g.gain.value = +$('sfxVol').value / 100;
+    src.buffer = b;
+    src.connect(g).connect(sfxCtx.destination);
+    src.start();
+  }
+
+  function sizePreview() {
+    if (isPortrait()) { pv.width = 540; pv.height = 960; }
+    else { pv.width = 960; pv.height = 540; }
+  }
+
+  function drawPreview() {
+    if (!state.panels.length) {
+      pctx.fillStyle = '#000';
+      pctx.fillRect(0, 0, pv.width, pv.height);
+      return;
+    }
+    proj.style.memes = memesOn();
+    MS.renderFrame(pctx, pv.width, pv.height, Math.min(state.time, total() - 0.001), proj);
+  }
+
+  function updateTimeLabel() {
+    $('timeLabel').textContent = `${fmt(state.time)} / ${fmt(total())}`;
+    if (state.panels.length) {
+      const i = MS.findPanelIndex(state.panels, state.time);
+      const p = state.panels[i];
+      $('nowPanel').textContent = `Panel ${i + 1} · ${MS.MOTIONS[p.motion]}${p.filter !== 'none' ? ' · ' + MS.FILTERS[p.filter] : ''}${p.narration ? ' · “' + p.narration.slice(0, 80) + (p.narration.length > 80 ? '…”' : '”') : ''}`;
+      if (state.activeIdx !== i) {
+        const cards = $('panels').children;
+        if (cards[state.activeIdx]) cards[state.activeIdx].classList.remove('active');
+        if (cards[i] && cards[i].classList.contains('pcard')) cards[i].classList.add('active');
+        state.activeIdx = i;
+      }
+    }
+  }
+
+  function seek(t, scrollCard) {
+    state.time = Math.max(0, Math.min(t, total()));
+    if (state.playing) {
+      clock.start = performance.now();
+      clock.t0 = state.time;
+      clock.last = state.time;
+      syncAudioEls(true);
+    }
+    timeline.setTime(state.time, true);
+    updateTimeLabel();
+    drawPreview();
+    if (scrollCard) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  const clock = { start: 0, t0: 0, last: 0 };
+  function syncAudioEls(force) {
+    const V = state.voice;
+    if (V && V.parts) {
+      const t = state.time;
+      const pi = V.parts.findIndex((p) => t >= p.offset && t < p.offset + p.duration);
+      if (pi < 0) {
+        if (!voiceEl.paused) voiceEl.pause();
+      } else {
+        const want = t - V.parts[pi].offset;
+        if (state.vPart !== pi || voiceEl.src !== V.parts[pi].url) {
+          state.vPart = pi;
+          voiceEl.src = V.parts[pi].url;
+          voiceEl.currentTime = want;
+        } else if (force || Math.abs(voiceEl.currentTime - want) > 0.25) voiceEl.currentTime = want;
+        if (voiceEl.paused) voiceEl.play().catch(() => {});
+      }
+    }
+    const f = Math.floor(state.time / MS.FRAME);
+    const vol = state.env ? Math.min(1, state.env[Math.min(state.env.length - 1, f)]) : 0.25;
+    const m = currentMusic();
+    if (m && m.type === 'file') {
+      if (force) musicEl.currentTime = state.time % m.duration;
+      if (musicEl.paused) musicEl.play().catch(() => {});
+      musicEl.volume = vol;
+    } else if (!musicEl.paused) musicEl.pause();
+    if (m && m.type === 'auto') {
+      if (force) autoPlayer.stop();
+      autoPlayer.update(m, state.time, vol);
+    } else autoPlayer.stop();
+  }
+
+  function play() {
+    if (!state.panels.length) return;
+    if (state.time >= total() - 0.05) state.time = 0;
+    state.playing = true;
+    clock.start = performance.now();
+    clock.t0 = state.time;
+    clock.last = state.time;
+    syncAudioEls(true);
+    $('playIcon').setAttribute('d', 'M6 5h4v14H6zM14 5h4v14h-4z');
+    const loop = () => {
+      if (!state.playing) return;
+      state.time = clock.t0 + (performance.now() - clock.start) / 1000;
+      if (state.time >= total()) { pause(); state.time = total(); }
+      syncAudioEls(false);
+      if (memesOn() && +$('sfxVol').value > 0) {
+        for (const e of MS.sfxEvents(state.panels)) if (e.time > clock.last && e.time <= state.time) playSfx(e.name);
+      }
+      clock.last = state.time;
+      const nx = state.panels[MS.findPanelIndex(state.panels, state.time) + 1];
+      if (nx) MS.preparePanel(state.strip, nx).catch(() => {});
+      timeline.setTime(state.time, true);
+      updateTimeLabel();
+      drawPreview();
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  function pause() {
+    state.playing = false;
+    voiceEl.pause();
+    musicEl.pause();
+    autoPlayer.stop();
+    $('playIcon').setAttribute('d', 'M8 5v14l11-7z');
+  }
+
+  MS.onPanelReady = () => {
+    if (!state.playing && !state.exporting) drawPreview();
+  };
+
+  const timeline = new MS.Timeline($('tlScroll'), $('tlCanvas'), {
+    onSeek: (t) => seek(t),
+    onBoundaryChange: () => {
+      updateCardTimes();
+      drawPreview();
+    },
+  });
+  $('tlScroll').addEventListener('scroll', () => timeline.draw());
+  window.addEventListener('resize', () => timeline.resize());
+
+  /* ---------------- export ---------------- */
+  async function doExport() {
+    if (state.exporting) return;
+    pause();
+    readStyle();
+    proj.style.memes = memesOn();
+    const res = +$('optRes').value;
+    const portrait = isPortrait();
+    const short = res, long = Math.round((res * 16) / 9 / 2) * 2;
+    const W = portrait ? short : long, H = portrait ? long : short;
+    const fps = +$('optFps').value;
+    const mbps = res >= 2160 ? 35 : res >= 1440 ? 14 : res >= 1080 ? 8 : 5;
+    const bitrate = Math.round((mbps * 1e6 * fps) / 30);
+    const dur = total();
+    const fast = MS.canFastExport();
+
+    const estBytes = ((bitrate + 160000) * dur) / 8;
+    let fileHandle = null;
+    if (fast && window.showSaveFilePicker && estBytes > 250e6) {
+      // big videos: stream straight to disk instead of holding everything in memory
+      try {
+        fileHandle = await window.showSaveFilePicker({
+          suggestedName: 'manhwa-explainer.mp4',
+          types: [{ description: 'MP4 video', accept: { 'video/mp4': ['.mp4'] } }],
+        });
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+      }
+    }
+
+    const ctrl = new AbortController();
+    state.exporting = ctrl;
+    $('exportBtn').disabled = true;
+    $('progressWrap').hidden = false;
+    $('exportNote').textContent = '';
+    MS.setPanelQuality(res);
+    const onProgress = (f, text) => {
+      $('progressBar').style.width = (f * 100).toFixed(1) + '%';
+      $('progressText').textContent = text;
+    };
+    if (musicMode() === 'auto' && !state.autoMusic) { musicSeq++; state.autoMusic = await MS.buildAutoMusic(state.panels); }
+    const music = currentMusic();
+    const audio = {
+      voice: state.voice,
+      music,
+      envelope: music ? MS.duckEnvelope(state.voice ? state.pa : null, Math.ceil((dur + 2) / MS.FRAME), +$('optMusicVol').value / 100) : null,
+      sfx: memesOn() ? MS.sfxEvents(state.panels) : [],
+      sfxVolume: +$('sfxVol').value / 100,
+    };
+    const t0 = performance.now();
+    try {
+      let blob, ext;
+      const opts = { proj, W, H, fps, bitrate, audio, total: dur, onProgress, signal: ctrl.signal, fileHandle, estBytes };
+      if (fast) {
+        blob = await MS.exportMp4(opts);
+        ext = 'mp4';
+      } else {
+        $('exportNote').textContent = 'Your browser has no fast encoder, so the video records in real time (WebM). Chrome or Edge exports MP4 much faster.';
+        blob = await MS.exportRealtime(opts);
+        ext = 'webm';
+      }
+      if (blob) {
+        state.lastVideo = blob;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `manhwa-explainer.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      } else {
+        state.lastVideo = null;
+        $('exportNote').textContent = 'Saved to disk. To upload it, use "Upload a video file from this computer" in the YouTube section.';
+      }
+      const secs = Math.round((performance.now() - t0) / 1000);
+      onProgress(1, `Done in ${fmt(secs)}`);
+      setStatus(`Exported ${W}×${H} ${ext.toUpperCase()} (${fmt(dur)})`);
+      document.querySelector('#steps li[data-step="4"]').dataset.exported = '1';
+      markSteps();
+      if (blob && $('ytAuto').checked) uploadVideo(blob);
+    } catch (e) {
+      console.error(e);
+      onProgress(0, e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + e.message);
+      setStatus(e.name === 'AbortError' ? 'Export cancelled' : 'Export failed');
+    } finally {
+      MS.setPanelQuality(1080);
+      state.exporting = null;
+      $('exportBtn').disabled = false;
+    }
+  }
+
+  /* ---------------- YouTube ---------------- */
+  async function connectYouTube() {
+    const id = $('ytClientId').value.trim();
+    if (!id) { $('ytSetup').open = true; $('ytChannel').textContent = 'Add your Google OAuth client ID first (one-time setup above).'; return; }
+    try {
+      $('ytChannel').textContent = 'Connecting…';
+      const ch = await MS.YT.connect(id);
+      $('ytChannel').textContent = `Connected: ${ch.title}`;
+      $('ytConnect').textContent = 'Reconnect';
+    } catch (e) {
+      console.error(e);
+      $('ytChannel').textContent = e.message;
+    }
+  }
+
+  function ytProgress(f, text) {
+    $('ytProgressWrap').hidden = false;
+    $('ytProgressBar').style.width = (f * 100).toFixed(1) + '%';
+    $('ytProgressText').textContent = text;
+  }
+
+  async function uploadVideo(blob) {
+    if (state.uploading) return;
+    if (!MS.YT.connected()) {
+      await connectYouTube();
+      if (!MS.YT.connected()) return;
+    }
+    const title = $('ytTitle').value.trim();
+    if (!title) { ytProgress(0, 'Add a title first (or let AI write it).'); return; }
+    const sched = $('ytSchedule').value;
+    const meta = {
+      title,
+      description: $('ytDesc').value,
+      tags: $('ytTags').value.split(',').map((t) => t.trim()).filter(Boolean),
+      categoryId: $('ytCategory').value,
+      privacy: $('ytPrivacy').value,
+      publishAt: sched ? new Date(sched).toISOString() : null,
+      madeForKids: $('ytKids').checked,
+      syntheticMedia: $('ytSynthetic').checked,
+      language: { hinglish: 'hi', hindi: 'hi', english: 'en' }[$('aiLang').value],
+    };
+    const ctrl = new AbortController();
+    state.uploading = ctrl;
+    markSteps();
+    try {
+      ytProgress(0, 'Uploading…');
+      const id = await MS.YT.upload(blob, meta, (f) => ytProgress(f, `Uploading… ${(f * 100).toFixed(0)}%`), ctrl.signal);
+      state.uploadedId = id;
+      let note = '';
+      if (state.thumbReady) {
+        try {
+          const jpg = await new Promise((r) => $('thumbCanvas').toBlob(r, 'image/jpeg', 0.9));
+          await MS.YT.setThumbnail(id, jpg);
+          note = ' Thumbnail set.';
+        } catch (e) {
+          note = ' Thumbnail not set (' + e.message + ' — custom thumbnails need a verified channel).';
+        }
+      }
+      ytProgress(1, `Uploaded! youtube.com/watch?v=${id}.${note}`);
+      $('ytProgressText').innerHTML = `Uploaded! <a href="https://youtu.be/${encodeURIComponent(id)}" target="_blank" rel="noopener">youtu.be/${esc(id)}</a>.${esc(note)}`;
+      setStatus('Uploaded to YouTube');
+    } catch (e) {
+      console.error(e);
+      ytProgress(0, e.name === 'AbortError' ? 'Upload cancelled' : 'Upload failed: ' + e.message);
+    } finally {
+      state.uploading = null;
+      markSteps();
+    }
+  }
+
+  /* ---------------- wiring ---------------- */
+  setupDrop('chapterDrop', 'chapterInput', loadChapter);
+  $('pickFolder').addEventListener('click', () => $('chapterFolderInput').click());
+  $('chapterFolderInput').addEventListener('change', (e) => e.target.files.length && loadChapter(e.target.files));
+  setupDrop('voiceDrop', 'voiceInput', loadVoice);
+  setupDrop('musicDrop', 'musicInput', loadMusic);
+  setupDrop('memeDrop', 'memeInput', async (files) => {
+    const n = await MS.addMemeFiles(files);
+    const tags = [...MS.memeLibrary.keys()];
+    $('memeMeta').textContent = `${n} meme image(s) added · tags: ${tags.join(', ')}`;
+    drawPreview();
+  });
+
+  bindRange('optTol', (v) => v);
+  bindRange('optGap', (v) => v.toFixed(1) + '% of width');
+  bindRange('optMin', (v) => v + '% of width');
+  bindRange('optMax', (v) => v.toFixed(1) + '× width');
+  bindRange('optPauseSens', (v) => v + '%', resync);
+  bindRange('optPausePri', (v) => v + '%', () => state.voice && applyTiming());
+  bindRange('optBase', (v) => v + 's', () => !state.voice && applyTiming());
+  bindRange('optMusicVol', (v) => v + '%', rebuildEnvelope);
+  bindRange('memeFreq', (v) => (v === 0 ? 'off' : v + '%'), () => { if (!state.scripted) MS.autoMemes(state.panels, +$('memeFreq').value / 100); renderPanels(true); drawPreview(); });
+  bindRange('sfxVol', (v) => v + '%');
+  $('musicMode').addEventListener('change', () => {
+    $('musicDrop').hidden = musicMode() !== 'file';
+    $('musicMeta').textContent = musicMode() === 'file' && state.musicFile ? 'Your music file' : '';
+    pause();
+    rebuildEnvelope();
+    refreshAutoMusic();
+  });
+  $('redetect').addEventListener('click', detect);
+  $('resync').addEventListener('click', resync);
+  $('reauto').addEventListener('click', () => {
+    state.panels.forEach((p) => (p.locked = false));
+    MS.autoAssign(state.panels, isPortrait());
+    applyTiming();
+    renderPanels();
+    setStatus('Auto effects re-applied');
+  });
+  $('optFormat').addEventListener('change', () => {
+    sizePreview();
+    if (state.panels.length) {
+      MS.autoAssign(state.panels, isPortrait(), true);
+      renderPanels();
+    }
+    drawPreview();
+  });
+  ['optBg', 'optShadow', 'optVignette', 'optWatermark'].forEach((id) =>
+    $(id).addEventListener('input', () => { readStyle(); drawPreview(); })
+  );
+  $('playBtn').addEventListener('click', () => (state.playing ? pause() : play()));
+  $('tlZoom').addEventListener('input', (e) => timeline.setZoom(+e.target.value));
+  $('exportBtn').addEventListener('click', doExport);
+  const resNote = () => {
+    const r = +$('optRes').value;
+    $('exportNote').textContent =
+      r >= 2160
+        ? '4K takes about 4× longer than 1080p and makes much bigger files (~35 Mbps). Chrome or Edge recommended.'
+        : r >= 1440
+        ? '2K takes about 2× longer than 1080p.'
+        : MS.canFastExport() ? '' : 'Tip: use Chrome or Edge for fast MP4 export.';
+  };
+  $('optRes').addEventListener('change', resNote);
+  $('cancelBtn').addEventListener('click', () => state.exporting && state.exporting.abort());
+
+  // AI
+  $('autoMake').addEventListener('click', () => runAi('all'));
+  $('aiScript').addEventListener('click', () => runAi('script'));
+  $('aiVoice').addEventListener('click', () => runAi('voice'));
+  $('aiMeta').addEventListener('click', () => runAi('meta'));
+  $('aiCancel').addEventListener('click', () => state.aiTask && state.aiTask.abort());
+  $('ttsProvider').addEventListener('change', ttsHelp);
+  ttsHelp();
+  // remember settings in this browser only
+  ['aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+    const v = store.get(id);
+    if (v != null) $(id).value = v;
+    $(id).addEventListener('change', () => store.set(id, $(id).value));
+  });
+  ttsHelp();
+  $('musicDrop').hidden = musicMode() !== 'file';
+
+  // YouTube
+  $('ytConnect').addEventListener('click', connectYouTube);
+  $('ytUpload').addEventListener('click', () => state.lastVideo && uploadVideo(state.lastVideo));
+  $('ytPickFile').addEventListener('click', () => $('ytFile').click());
+  $('ytFile').addEventListener('change', (e) => e.target.files[0] && uploadVideo(e.target.files[0]));
+  $('ytCancel').addEventListener('click', () => state.uploading && state.uploading.abort());
+  $('ytTitle').addEventListener('input', updateTitleCount);
+  $('thumbRedo').addEventListener('click', () => drawThumb(state.thumbPanel || 0, $('thumbText').value));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {
+      e.preventDefault();
+      state.playing ? pause() : play();
+    }
+  });
+
+  if (!MS.canFastExport()) {
+    $('exportNote').textContent = 'Tip: use Chrome or Edge for fast MP4 export.';
+  }
+  readStyle();
+  sizePreview();
+  drawPreview();
+  timeline.resize();
+  updateTitleCount();
+  markSteps();
+
+  // for debugging / automation
+  window.MSApp = { state, proj, detect, applyTiming, loadChapter, loadVoice, loadMusic, seek, doExport, runAi, uploadVideo };
+})();

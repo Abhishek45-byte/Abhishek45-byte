@@ -1,0 +1,106 @@
+# Manhwa Studio — auto explainer video maker
+
+Turn a **whole manhwa / webtoon chapter** into a long explainer video, right in the browser.
+Nothing is uploaded to a server: images, voiceover and the finished video stay on your computer.
+
+## What it does
+
+1. **Upload the chapter.** Drop all the chapter images (or a whole folder). They are joined top to bottom in file-name order (`001.jpg`, `002.jpg`, …), so a panel that is split across two images is still cropped as one panel.
+2. **Panels crop automatically.** The app finds the empty gutters between panels (white, black or any solid colour), trims the side margins, and splits panels that are very tall.
+3. **Effects are set automatically for each panel**, based on what the panel looks like:
+
+   | Panel looks like | Camera | Filter | Transition |
+   |---|---|---|---|
+   | Tall (long vertical panel) | Scrolls down through it | — | Crossfade |
+   | Wide panel (in 9:16 Shorts mode) | Pans left / right | — | — |
+   | Lots of action lines and contrast | Impact punch + shake | — | White flash |
+   | Lots of red | Tension shake | Rage (red pulse) | — |
+   | Dark + blue | Slow zoom in | Cold / mystery | Crossfade |
+   | Dark | Slow zoom in | Dramatic vignette | Crossfade |
+   | Grey panel in a colour chapter | — | Flashback (sepia + grain) | — |
+   | Bright and colourful | — | Glow | — |
+   | Everything else | Alternating zoom in / zoom out / drift | — | Crossfade, slide, zoom |
+
+   Every choice can be changed per panel from the dropdowns. "Re-apply auto effects" resets them.
+4. **Upload the voiceover and it syncs automatically.** The app finds the pauses between your sentences and moves to the next panel *on a pause*, giving each panel time in proportion to its "time weight" (busy and tall panels get more). You can fine-tune any panel change by dragging its line on the timeline (it snaps to pauses).
+5. **Optional background music** loops under the narration and gets quieter while you speak.
+6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
+   In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
+
+## AI studio (script, voice, memes, music, YouTube)
+
+Press **✨ Auto-make video** after uploading the chapter. It runs these steps; each also has its own button:
+
+1. **AI script:** Claude (`claude-opus-5-5`) looks at every panel, 14 at a time, keeping track of the story so far. It writes the narration for each panel in Hinglish, Hindi or English. It also tags each panel with a mood and, for funny or shocking moments, a meme reaction. You can edit any line in the panel list. Before it runs, the app shows the estimated Claude cost (roughly $0.07 for 8 panels, about $7 for 800). If Claude declines a request, the API automatically retries it on a fallback model (`fallbacks: "default"`).
+2. **AI voiceover:** every panel's line is spoken by ElevenLabs (`eleven_multilingual_v2`, handles Hindi) or OpenAI (`gpt-4o-mini-tts`). Because each panel has its own clip, panel changes line up exactly with the voice. The pauses between lines vary slightly with the mood. After you edit a line, only the changed panels are voiced again. The finished voice track can be downloaded as WAV.
+3. **Memes:** reaction stickers (😱 WHAT?!, 😂 LOL, 💀, 🔥 …) pop in with a sound effect at the moments Claude marked. Without a script, they are placed from the panel effects. The stickers and sounds are made in code, so there is nothing to license. Add your own meme images named after the reaction (`shock.png`, `laugh-2.jpg`…) and those are used instead.
+4. **Automatic music:** the video is split into mood sections (calm / sad / mystery / tense / epic). Each section gets a loop synthesised in the browser, with crossfades between sections, and the music gets quieter while the narrator speaks. It contains no copyrighted tracks, so it should not trigger Content ID music claims.
+5. **YouTube metadata:** Claude writes the title, a 1500–3000 character description with timestamped chapters, tags, hashtags, the channel niche, and the thumbnail text. A 1280×720 thumbnail is made from the most striking panel.
+6. **Upload:** connect your channel and upload with one click, or tick "Upload automatically when export finishes".
+
+### Keys you need
+
+| What | Where to get it | Used for |
+|---|---|---|
+| Claude API key | console.anthropic.com → API keys | script + description |
+| ElevenLabs **or** OpenAI API key | elevenlabs.io / platform.openai.com | AI voice |
+| Google OAuth client ID | console.cloud.google.com (steps in the app's YouTube section) | YouTube upload |
+
+Keys are typed into the page and saved only in your browser's local storage. They are not in the code and are not sent anywhere except to that service. Don't use this on a shared computer, and don't put keys into the repository.
+
+### YouTube limits to know
+
+- **New Google Cloud projects upload as private only.** YouTube locks videos uploaded through an unverified API project to *private* until the project passes Google's API audit (a form in the Google Cloud console). Until then, upload as private and switch the video to public in YouTube Studio.
+- The default API quota allows about **6 uploads per day**.
+- Custom thumbnails need a channel verified on YouTube (phone verification).
+- YouTube asks creators to tick **"altered or synthetic content"** only for realistic content that could be mistaken for real people or events. An AI narrator voice over manhwa panels usually doesn't need it, but the checkbox is there.
+- Monetisation: YouTube's "inauthentic / reused content" rules look at whether videos add original value, not at whether the voice is AI. Edit the script, add your own commentary, and keep each video distinct. Using someone else's manhwa art is also your own copyright responsibility.
+
+## How to run it
+
+It is a static website, no install or build step.
+
+- **Locally:** open `manhwa-studio/index.html` in Chrome or Edge, or run
+  `python3 -m http.server` inside `manhwa-studio/` and open http://localhost:8000.
+- **Online:** enable GitHub Pages for this repository (Settings → Pages → deploy from branch) and open `/manhwa-studio/`.
+
+## Long videos (hours)
+
+The app is built for long recaps:
+
+- **Many chapters at once:** choose one folder that has a sub-folder per chapter (`ch01/`, `ch02/`, …). Images are joined in folder, then file-name order.
+- Full-size images are not kept in memory; only a small copy for analysis. The real image is decoded again only when its panel is on screen.
+- The voiceover is stored as 16-bit mono (about 345 MB per hour). For narration longer than about 1 hour, upload it as **several parts** (select `part1.mp3`, `part2.mp3`… together); they are joined in name order. One very long file can be too big for the browser to decode in one go.
+- Videos bigger than ~250 MB are written straight to disk (Chrome/Edge asks where to save), so the file size is not limited by memory.
+- The panel list shows 120 panels at a time ("Show more" loads the next ones).
+
+Tested: 25 chapter folders (300 images, 800 panels) + a 1-hour voiceover loaded in seconds, all 799 panel changes landed on pauses, and a 1-hour 720p MP4 exported. Export speed depends on the computer: roughly real time for 1080p on a machine without a hardware video encoder, faster with one (most recent laptops/GPUs).
+
+## Tips
+
+- If two panels get joined, open **Panel detection settings** and lower *Min gap between panels*, or use **Split** on that panel. If one panel gets cut in two, use **Merge ↓**.
+- If panel changes happen in the middle of sentences, raise *Change panels only on pauses*. If too few pauses are found, raise *Pause detection*.
+- Give a panel a higher **Time weight** to keep it on screen longer.
+- Space bar plays / pauses the preview.
+- 4K takes about 4× longer to export than 1080p and the file is much bigger (~35 Mbps). Most chapter images are only 700–1100 px wide, so 4K is upscaled: it looks sharper on YouTube (higher bitrate) but adds no real detail.
+
+## Files
+
+```
+index.html          UI
+css/style.css       styles (light + dark)
+js/strip.js         load chapter, detect & crop panels
+js/analyze.js       per-panel analysis + automatic effects
+js/audio.js         voiceover pauses, panel/voice sync, music ducking
+js/render.js        frame renderer (shared by preview and export)
+js/timeline.js      waveform timeline with draggable panel changes
+js/export.js        MP4 export (WebCodecs + mp4-muxer), WebM fallback
+js/ai.js            Claude: script from panel images, YouTube metadata
+js/tts.js           AI voiceover (ElevenLabs / OpenAI), per-panel clips
+js/memes.js         reaction stickers, your meme images, sound effects
+js/music.js         mood sections + synthesised background music
+js/youtube.js       Google sign-in, resumable upload, thumbnail
+js/app.js           wiring
+vendor/mp4-muxer.js       mp4-muxer 5.2.1 (MIT)
+vendor/anthropic-sdk.js   Anthropic TypeScript SDK 1.16.0 (Apache-2.0) + zod 4 (MIT), bundled for the browser
+```
