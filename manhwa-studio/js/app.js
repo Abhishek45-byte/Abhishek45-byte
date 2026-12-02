@@ -520,7 +520,7 @@
     const r = +$('optRes').value;
     $('exportNote').textContent =
       r >= 2160
-        ? '4K takes about 3–4× longer than 1080p and makes much bigger files (~35 Mbps). Chrome or Edge recommended.'
+        ? '4K takes about 4× longer than 1080p and makes much bigger files (~35 Mbps). Chrome or Edge recommended.'
         : r >= 1440
         ? '2K takes about 2× longer than 1080p.'
         : MS.canFastExport() ? '' : 'Tip: use Chrome or Edge for fast MP4 export.';

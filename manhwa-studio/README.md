@@ -41,7 +41,7 @@ It is a static website, no install or build step.
 - If panel changes happen in the middle of sentences, raise *Change panels only on pauses*. If too few pauses are found, raise *Pause detection*.
 - Give a panel a higher **Time weight** to keep it on screen longer.
 - Space bar plays / pauses the preview.
-- 4K takes about 3–4× longer to export than 1080p and the file is much bigger (~35 Mbps). Most chapter images are only 700–1100 px wide, so 4K is upscaled: it looks sharper on YouTube (higher bitrate) but adds no real detail.
+- 4K takes about 4× longer to export than 1080p and the file is much bigger (~35 Mbps). Most chapter images are only 700–1100 px wide, so 4K is upscaled: it looks sharper on YouTube (higher bitrate) but adds no real detail.
 
 ## Files
 
