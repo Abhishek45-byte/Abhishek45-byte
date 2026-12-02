@@ -9,6 +9,7 @@
   MS.TTS_PROVIDERS = {
     elevenlabs: 'ElevenLabs',
     openai: 'OpenAI',
+    cartesia: 'Cartesia',
   };
 
   async function synthElevenLabs(cfg, text, prev, next, signal) {
@@ -48,6 +49,26 @@
     return res.arrayBuffer();
   }
 
+  async function synthCartesia(cfg, text, prev, next, signal) {
+    const body = {
+      model_id: cfg.model || 'sonic-3.6',
+      transcript: text,
+      voice: cfg.voice || '4877b818-c7fe-4c89-b1cf-eadf8e23da72',
+      output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 44100 },
+      generation_config: { speed: 1, volume: 1 },
+    };
+    if (cfg.language === 'hindi') body.language = 'hi';
+    else if (cfg.language === 'english') body.language = 'en';
+    const res = await fetch('https://api.cartesia.ai/tts/bytes', {
+      method: 'POST',
+      signal,
+      headers: { 'Cartesia-Version': '2026-08-14', 'X-API-Key': cfg.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw httpError('Cartesia', res, await res.text().catch(() => ''));
+    return res.arrayBuffer();
+  }
+
   function httpError(name, res, body) {
     const e = new Error(
       res.status === 401 ? `${name} API key is not valid.` :
@@ -59,7 +80,7 @@
   }
 
   async function synth(cfg, text, prev, next, signal) {
-    const fn = cfg.provider === 'openai' ? synthOpenAI : synthElevenLabs;
+    const fn = cfg.provider === 'openai' ? synthOpenAI : cfg.provider === 'cartesia' ? synthCartesia : synthElevenLabs;
     for (let attempt = 0; ; attempt++) {
       try {
         return await fn(cfg, text, prev, next, signal);

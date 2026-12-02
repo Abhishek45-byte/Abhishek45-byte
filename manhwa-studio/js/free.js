@@ -1,0 +1,229 @@
+/*
+ * free.js — AI script and YouTube details without an API key.
+ *
+ * The app makes numbered "panel sheets" (several panels per image) and a ready
+ * prompt. You attach the sheets in a free AI chat (ChatGPT, Gemini, Claude.ai),
+ * send the prompt, and paste the reply back; the narration lands on each panel.
+ * There is also a template-based title / description / tags maker that needs
+ * no AI at all.
+ */
+(function () {
+  const MS = (window.MS = window.MS || {});
+
+  MS.SHEET_COLS = 3;
+  MS.SHEET_ROWS = 3;
+  MS.PER_SHEET = MS.SHEET_COLS * MS.SHEET_ROWS;
+
+  /** JPEG Blobs, PER_SHEET panels each, every panel labelled with its number. */
+  MS.makePanelSheets = async function (proj, onProgress) {
+    const P = proj.panels;
+    const cellW = 600, cellH = 720, pad = 14;
+    const sheets = [];
+    for (let s = 0; s < P.length; s += MS.PER_SHEET) {
+      const items = P.slice(s, s + MS.PER_SHEET);
+      const cv = document.createElement('canvas');
+      cv.width = MS.SHEET_COLS * cellW;
+      cv.height = Math.ceil(items.length / MS.SHEET_COLS) * cellH;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      for (let k = 0; k < items.length; k++) {
+        const p = items[k];
+        const entry = await MS.preparePanel(proj.strip, p);
+        const img = entry.canvas;
+        const x = (k % MS.SHEET_COLS) * cellW, y = Math.floor(k / MS.SHEET_COLS) * cellH;
+        const f = Math.min((cellW - pad * 2) / img.width, (cellH - pad * 2 - 10) / img.height);
+        const w = img.width * f, h = img.height * f;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, x + (cellW - w) / 2, y + pad + 10 + (cellH - pad * 2 - 10 - h) / 2, w, h);
+        ctx.strokeStyle = '#999';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 1, cellW - 2, cellH - 2);
+        // big panel number
+        const label = String(s + k + 1);
+        ctx.font = 'bold 44px system-ui, sans-serif';
+        const lw = ctx.measureText(label).width + 26;
+        ctx.fillStyle = '#ffd60a';
+        ctx.fillRect(x + 6, y + 6, lw, 56);
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x + 6, y + 6, lw, 56);
+        ctx.fillStyle = '#000';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x + 19, y + 35);
+      }
+      const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.85));
+      sheets.push({ blob, from: s + 1, to: s + items.length });
+      onProgress && onProgress(sheets.length, Math.ceil(P.length / MS.PER_SHEET));
+    }
+    return sheets;
+  };
+
+  /** Prompt to paste into a free AI chat together with the panel sheets. */
+  MS.freeScriptPrompt = function (proj, o) {
+    const n = proj.panels.length;
+    const sheets = Math.ceil(n / MS.PER_SHEET);
+    return `${MS.scriptSystem(o)}
+
+${o.title ? `Series: ${o.title}\n` : ''}${o.context ? `Notes from me: ${o.context}\n` : ''}
+I am attaching ${sheets} image(s) ("panel sheets"). Together they show ${n} manhwa panels in reading order. Each panel has its number in a yellow box at its top-left corner. Read the sheets in order: left to right, top to bottom.
+If I send the sheets in several parts, answer each part with only the panels in it and keep the story going.
+
+Reply with ONLY a JSON array, no other text, one item per panel:
+[{"panel": 1, "narration": "...", "mood": "calm", "meme": "none", "meme_caption": ""}, ...]
+mood is one of: ${MS.MOODS.join(', ')}
+meme is one of: ${MS.MEME_TAGS.join(', ')}`;
+  };
+
+  /** Prompt for title / description / tags, from the script already on the panels. */
+  MS.freeMetaPrompt = function (proj, o) {
+    return `${MS.metadataSystem(o)}
+
+${MS.metadataRequest(proj, o)}
+
+Reply with ONLY a JSON object, no other text:
+{"title": "...", "description": "...", "tags": ["..."], "hashtags": ["#..."], "niche": "...", "thumbnail_text": "...", "thumbnail_panel": 1}`;
+  };
+
+  /** Find every JSON object / array in a chat reply (handles ``` fences and extra text). */
+  function extractJson(text) {
+    const found = [];
+    const t = text.replace(/```(?:json)?/gi, '\n');
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (ch !== '[' && ch !== '{') continue;
+      // scan for the matching bracket, respecting strings
+      let depth = 0, inStr = false, esc = false, j = i;
+      for (; j < t.length; j++) {
+        const c = t[j];
+        if (inStr) {
+          if (esc) esc = false;
+          else if (c === '\\') esc = true;
+          else if (c === '"') inStr = false;
+          continue;
+        }
+        if (c === '"') inStr = true;
+        else if (c === '[' || c === '{') depth++;
+        else if (c === ']' || c === '}') { depth--; if (depth === 0) break; }
+      }
+      if (depth !== 0) continue;
+      const chunk = t.slice(i, j + 1);
+      try {
+        found.push(JSON.parse(chunk));
+        i = j;
+      } catch (e) {
+        try { found.push(JSON.parse(chunk.replace(/,\s*([\]}])/g, '$1'))); i = j; } catch (e2) { /* keep scanning */ }
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Read a pasted AI reply. Returns { items: [...script items], meta: {...} | null }.
+   */
+  MS.parseAiReply = function (text) {
+    const items = [];
+    let meta = null;
+    const take = (v) => {
+      if (Array.isArray(v)) { v.forEach(take); return; }
+      if (!v || typeof v !== 'object') return;
+      if (Array.isArray(v.panels)) { v.panels.forEach(take); }
+      if ('panel' in v && ('narration' in v || 'text' in v)) items.push(v);
+      if ('title' in v && ('description' in v || 'tags' in v)) meta = v;
+    };
+    extractJson(text).forEach(take);
+    return { items, meta };
+  };
+
+  /** Put pasted script items onto the panels. Returns how many panels were filled. */
+  MS.applyScriptItems = function (panels, items) {
+    let n = 0;
+    for (const x of items) {
+      const i = parseInt(x.panel, 10) - 1;
+      const p = panels[i];
+      if (!p) continue;
+      p.narration = String(x.narration != null ? x.narration : x.text || '').trim();
+      p.mood = MS.MOODS.includes(x.mood) ? x.mood : p.mood || null;
+      const tag = String(x.meme || 'none').toLowerCase();
+      p.meme = tag !== 'none' && MS.MEMES[tag] ? { tag, caption: String(x.meme_caption || '') } : null;
+      n++;
+    }
+    return n;
+  };
+
+  /* ---------------- no-AI template ---------------- */
+  const T = {
+    hinglish: {
+      title: (s, hook) => (s ? `${s} Recap: ${hook}` : `${hook} | Manhwa Recap Hindi`),
+      intro: 'Is video mein hum dekhenge',
+      chapters: 'Chapters',
+      cta: 'Video achhi lagi toh LIKE karo, channel SUBSCRIBE karo aur comment mein batao aage kya hoga! 🔔',
+      tags: ['manhwa recap', 'manhwa recap hindi', 'manhwa explained in hindi', 'manhwa hindi', 'webtoon recap', 'manhwa story', 'anime recap hindi', 'manhwa summary'],
+      hash: ['#manhwa', '#manhwarecap', '#hindi'],
+      niche: 'Manhwa recaps in Hinglish',
+    },
+    hindi: {
+      title: (s, hook) => (s ? `${s} की कहानी: ${hook}` : `${hook} | मनह्वा रीकैप`),
+      intro: 'इस वीडियो में देखिए',
+      chapters: 'चैप्टर',
+      cta: 'वीडियो पसंद आए तो LIKE करें, चैनल SUBSCRIBE करें और कमेंट में बताएं आगे क्या होगा! 🔔',
+      tags: ['manhwa recap hindi', 'manhwa explained in hindi', 'manhwa hindi', 'मनह्वा', 'webtoon hindi', 'manhwa story hindi'],
+      hash: ['#manhwa', '#manhwarecap', '#hindi'],
+      niche: 'Manhwa recaps in Hindi',
+    },
+    english: {
+      title: (s, hook) => (s ? `${s} Recap: ${hook}` : `${hook} | Manhwa Recap`),
+      intro: 'In this video',
+      chapters: 'Chapters',
+      cta: 'If you enjoyed it, LIKE, SUBSCRIBE and tell me in the comments what happens next! 🔔',
+      tags: ['manhwa recap', 'manhwa explained', 'webtoon recap', 'manhwa summary', 'manhwa story', 'manga recap'],
+      hash: ['#manhwa', '#manhwarecap', '#webtoon'],
+      niche: 'Manhwa recaps in English',
+    },
+  };
+
+  const firstWords = (s, n) => (s || '').replace(/\s+/g, ' ').trim().split(' ').slice(0, n).join(' ');
+
+  /** Title, description and tags from a template plus the script (no AI). */
+  MS.templateMetadata = function (proj, o) {
+    const L = T[o.language] || T.hinglish;
+    const P = proj.panels;
+    const lines = P.map((p) => p.narration).filter(Boolean);
+    const hookSrc = lines[0] || o.title || 'Ek naya twist';
+    const hook = firstWords(hookSrc.replace(/[.!?।].*$/, ''), 7);
+    const title = L.title(o.title, hook).slice(0, 100);
+    const marks = MS.chapterMarks(P);
+    const summary = lines.slice(0, 4).join(' ').slice(0, 600);
+    const chapters = marks
+      .map((m, k) => `${MS.fmtTime(m.t)} ${firstWords(P[m.panel].narration, 6) || `Part ${k + 1}`}`)
+      .join('\n');
+    const seriesTag = o.title ? [o.title, `${o.title} recap`, `${o.title} manhwa`, `${o.title} hindi`] : [];
+    const hashtags = [...(o.title ? ['#' + o.title.replace(/[^\p{L}\p{N}]+/gu, '')] : []), ...L.hash].slice(0, 5);
+    const description = [
+      title,
+      '',
+      summary ? `${L.intro}: ${summary}${summary.length >= 600 ? '…' : ''}` : '',
+      '',
+      marks.length > 2 ? `${L.chapters}:\n${chapters}` : '',
+      '',
+      L.cta,
+      '',
+      hashtags.join(' '),
+    ].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').trim();
+    // most "impactful" panel for the thumbnail
+    let best = 0, bestV = -1;
+    P.forEach((p, i) => {
+      const v = (p.feats ? p.feats.edge * 2 + p.feats.sat + p.feats.contrast : 0) + (p.motion === 'impact' ? 0.5 : 0);
+      if (v > bestV) { bestV = v; best = i; }
+    });
+    return MS.cleanMetadata({
+      title,
+      description,
+      tags: [...seriesTag, ...L.tags],
+      hashtags,
+      niche: L.niche,
+      thumbnail_text: firstWords(hook, 3).toUpperCase(),
+      thumbnail_panel: best + 1,
+    });
+  };
+})();

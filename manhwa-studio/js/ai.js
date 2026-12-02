@@ -60,6 +60,7 @@
     return (inTok * 4 + outTok * 20) / 1e6;
   };
 
+  MS.scriptSystem = scriptSystem;
   function scriptSystem(o) {
     return `You are the narrator of a popular manhwa / webtoon recap channel on YouTube. You turn chapter panels into a gripping spoken recap.
 
@@ -181,21 +182,55 @@ Also for each panel:
    * YouTube metadata from the finished script.
    * Returns { title, description, tags[], hashtags[], niche, thumbnail_text, thumbnail_panel }
    */
-  MS.writeMetadata = async function (proj, o) {
-    const c = client(o.apiKey);
-    const P = proj.panels;
+  const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+  /** Chapter markers every ~ total/8 seconds (YouTube needs 0:00 first, >= 10 s apart). */
+  MS.chapterMarks = function (P) {
     const total = P.length ? P[P.length - 1].start + P[P.length - 1].dur : 0;
-    // chapter markers every ~ total/8 seconds (YouTube needs 00:00 first, >= 10 s apart)
     const marks = [];
     const step = Math.max(60, total / 8);
     for (let t = 0; t < total - 30; t += step) {
       const i = MS.findPanelIndex(P, t);
-      marks.push({ t: Math.round(P[i].start), line: (P[i].narration || '').slice(0, 140) });
+      marks.push({ t: Math.round(P[i].start), line: (P[i].narration || '').slice(0, 140), panel: i });
     }
-    marks[0] && (marks[0].t = 0);
-    const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    if (marks[0]) marks[0].t = 0;
+    return marks;
+  };
+  MS.fmtTime = fmtTime;
+
+  MS.metadataSystem = (o) =>
+    `You are a YouTube growth expert for manhwa / webtoon recap channels. Write metadata that is accurate to the video (no clickbait that the video does not deliver), searchable, and in ${MS.LANGUAGES[o.language] || o.language} (tags may mix in English search terms).`;
+
+  /** The metadata request text (shared by the API call and the free copy-paste prompt). */
+  MS.metadataRequest = function (proj, o) {
+    const P = proj.panels;
+    const total = P.length ? P[P.length - 1].start + P[P.length - 1].dur : 0;
+    const marks = MS.chapterMarks(P);
     let script = P.map((p, i) => `[${i + 1}] ${p.narration || ''}`).join('\n');
     if (script.length > 60000) script = script.slice(0, 30000) + '\n…\n' + script.slice(-30000);
+    return `Video length: ${fmtTime(total)}. ${o.title ? `Series / topic: ${o.title}. ` : ''}${o.context ? `Creator notes: ${o.context}. ` : ''}${o.channel ? `Channel: ${o.channel}. ` : ''}
+Narration script (panel number in brackets):
+${script}
+
+Suggested chapter points (time - narration at that point):
+${marks.map((m) => `${fmtTime(m.t)} - ${m.line}`).join('\n')}
+
+Write:
+- title: under 90 characters, curiosity-driven, includes the series name if known.
+- description: 1500-3000 characters. Hook in the first 2 lines, a short spoiler-light summary, a "Chapters" list using the time stamps above (rewrite each label in 2-6 words, first one 0:00), a call to like / subscribe / comment, then 3-5 hashtags on the last line.
+- tags: 15-30 search tags (series name, genre, "manhwa recap", "manhwa explained", character names, language variants), total under 450 characters.
+- hashtags: 3-5, each starting with #.
+- niche: the channel niche in a few words (e.g. "Murim revenge manhwa recaps in Hinglish").
+- thumbnail_text: 2-4 BIG words for the thumbnail.
+- thumbnail_panel: the panel number with the most striking image for the thumbnail.`;
+  };
+
+  /**
+   * YouTube metadata from the finished script.
+   * Returns { title, description, tags[], hashtags[], niche, thumbnail_text, thumbnail_panel }
+   */
+  MS.writeMetadata = async function (proj, o) {
+    const c = client(o.apiKey);
     const { z } = AnthropicSDK;
     const schema = z.object({
       title: z.string(),
@@ -210,35 +245,25 @@ Also for each panel:
       const out = await parse(c, {
         max_tokens: 8000,
         output_config: { effort: 'medium', format: AnthropicSDK.betaZodOutputFormat(schema) },
-        system: `You are a YouTube growth expert for manhwa / webtoon recap channels. Write metadata that is accurate to the video (no clickbait that the video does not deliver), searchable, and in ${MS.LANGUAGES[o.language] || o.language} (tags may mix in English search terms).`,
-        messages: [
-          {
-            role: 'user',
-            content: `Video length: ${fmt(total)}. ${o.title ? `Series / topic: ${o.title}. ` : ''}${o.context ? `Creator notes: ${o.context}. ` : ''}${o.channel ? `Channel: ${o.channel}. ` : ''}
-Narration script (panel number in brackets):
-${script}
-
-Suggested chapter points (time - narration at that point):
-${marks.map((m) => `${fmt(m.t)} - ${m.line}`).join('\n')}
-
-Write:
-- title: under 90 characters, curiosity-driven, includes the series name if known.
-- description: 1500-3000 characters. Hook in the first 2 lines, a short spoiler-light summary, a "Chapters" list using the time stamps above (rewrite each label in 2-6 words, first one 0:00), a call to like / subscribe / comment, then 3-5 hashtags on the last line.
-- tags: 15-30 search tags (series name, genre, "manhwa recap", "manhwa explained", character names, language variants), total under 450 characters.
-- hashtags: 3-5, each starting with #.
-- niche: the channel niche in a few words (e.g. "Murim revenge manhwa recaps in Hinglish").
-- thumbnail_text: 2-4 BIG words for the thumbnail.
-- thumbnail_panel: the panel number with the most striking image for the thumbnail.`,
-          },
-        ],
+        system: MS.metadataSystem(o),
+        messages: [{ role: 'user', content: MS.metadataRequest(proj, o) }],
       });
-      out.tags = trimTags(out.tags);
-      out.title = out.title.slice(0, 100);
-      return out;
+      return MS.cleanMetadata(out);
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       throw new Error(errorText(e));
     }
+  };
+
+  MS.cleanMetadata = function (m) {
+    m.tags = trimTags(Array.isArray(m.tags) ? m.tags : String(m.tags || '').split(','));
+    m.hashtags = Array.isArray(m.hashtags) ? m.hashtags : [];
+    m.title = String(m.title || '').slice(0, 100);
+    m.description = String(m.description || '');
+    m.niche = m.niche || '';
+    m.thumbnail_text = m.thumbnail_text || '';
+    m.thumbnail_panel = +m.thumbnail_panel || 1;
+    return m;
   };
 
   function trimTags(tags) {

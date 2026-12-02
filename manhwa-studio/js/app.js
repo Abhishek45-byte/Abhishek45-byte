@@ -74,7 +74,8 @@
     };
     document.querySelectorAll('#steps li').forEach((li) => li.classList.toggle('done', !!done[li.dataset.step]));
     const has = state.panels.length > 0;
-    ['playBtn', 'exportBtn', 'reauto', 'autoMake', 'aiScript'].forEach((id) => ($(id).disabled = !has || !!state.aiTask));
+    ['playBtn', 'exportBtn', 'reauto', 'autoMake', 'aiScript', 'freeSheets', 'freeCopy', 'freeImport', 'recVoice', 'templateMeta'].forEach((id) => ($(id).disabled = !has || !!state.aiTask));
+    $('freeMetaCopy').disabled = !has || !state.scripted;
     $('aiVoice').disabled = !has || !state.scripted || !!state.aiTask;
     $('aiMeta').disabled = !has || !state.scripted || !!state.aiTask;
     $('ytUpload').disabled = !state.lastVideo || !!state.uploading;
@@ -163,7 +164,9 @@
     state.pa = MS.findPauses(state.va, 0.5);
     state.aiDirty = false;
     const voiced = state.panels.filter((p) => p.clip && p.clipText === p.narration).length;
-    $('voiceMeta').innerHTML = `<span class="voiced">AI voiceover</span> · ${fmt(V.duration)} · ${voiced}/${state.panels.length} panels voiced · <a href="${V.parts[0].url}" download="ai-voiceover.wav">download</a>`;
+    const mic = state.panels.filter((p) => p.clip && p.clipSource === 'mic').length;
+    const label = mic && mic === voiced ? 'Your recorded voice' : mic ? 'Recorded + AI voice' : 'AI voiceover';
+    $('voiceMeta').innerHTML = `<span class="voiced">${label}</span> · ${fmt(V.duration)} · ${voiced}/${state.panels.length} panels voiced · <a href="${V.parts[0].url}" download="voiceover.wav">download</a>`;
   }
 
   function dropVoice() {
@@ -431,11 +434,14 @@
     };
   }
   function ttsSettings() {
-    return { provider: $('ttsProvider').value, key: $('ttsKey').value.trim(), voice: $('ttsVoice').value.trim() };
+    return { provider: $('ttsProvider').value, key: $('ttsKey').value.trim(), voice: $('ttsVoice').value.trim(), language: $('aiLang').value };
   }
   function ttsHelp() {
-    $('ttsHelp').textContent = $('ttsProvider').value === 'openai'
+    const v = $('ttsProvider').value;
+    $('ttsHelp').textContent = v === 'openai'
       ? 'OpenAI voices: onyx, ash, ballad, coral, echo, fable, nova, sage, shimmer, verse.'
+      : v === 'cartesia'
+      ? 'Paste a Cartesia voice ID (from play.cartesia.ai). Model: sonic-3.6. Empty = the voice from Cartesia\'s example.'
       : 'Paste a voice ID from your ElevenLabs voice library (multilingual voices handle Hindi). Empty = default narrator voice.';
   }
 
@@ -500,7 +506,10 @@
   }
 
   async function writeMeta() {
-    const meta = await MS.writeMetadata(proj, aiSettings());
+    await fillMeta(await MS.writeMetadata(proj, aiSettings()));
+  }
+
+  async function fillMeta(meta) {
     state.meta = meta;
     $('ytTitle').value = meta.title;
     $('ytDesc').value = meta.description;
@@ -523,6 +532,104 @@
   }
 
   const updateTitleCount = () => ($('ytTitleCount').textContent = `${$('ytTitle').value.length}/100`);
+
+  /* ---------------- free mode (no API key) ---------------- */
+  function setMode() {
+    const m = $('aiMode').value;
+    document.body.classList.toggle('mode-free', m === 'free');
+    document.body.classList.toggle('mode-api', m === 'api');
+  }
+
+  async function copyText(text, okMsg) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setStatus(okMsg);
+    $('freeImportMeta').textContent = okMsg;
+  }
+
+  async function downloadSheets() {
+    $('freeSheets').disabled = true;
+    try {
+      const sheets = await MS.makePanelSheets(proj, (d, n) => setStatus(`Making panel sheets ${d}/${n}…`));
+      sheets.forEach((sh, k) => {
+        setTimeout(() => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(sh.blob);
+          a.download = `sheet-${String(k + 1).padStart(2, '0')}-panels-${sh.from}-${sh.to}.jpg`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        }, k * 400);
+      });
+      $('freeSheetsMeta').textContent = `${sheets.length} sheet(s) downloaded (panels 1–${state.panels.length}). If the browser asks, allow multiple downloads.`;
+      setStatus(`${sheets.length} panel sheet(s) downloaded`);
+    } catch (e) {
+      console.error(e);
+      setStatus('Could not make sheets: ' + e.message);
+    } finally {
+      markSteps();
+    }
+  }
+
+  async function importReply() {
+    const text = $('freeReply').value;
+    const { items, meta } = MS.parseAiReply(text);
+    if (!items.length && !meta) {
+      $('freeImportMeta').textContent = 'No JSON found in that reply. Copy the AI\'s whole answer (it should start with [ or {) and paste again.';
+      return;
+    }
+    const msgs = [];
+    if (items.length) {
+      const n = MS.applyScriptItems(state.panels, items);
+      state.scripted = state.panels.some((p) => p.narration);
+      state.panels.forEach((p) => (p.memeLocked = false));
+      if (state.voice && state.voice.ai) state.aiDirty = true;
+      applyTiming();
+      renderPanels(true);
+      const filled = state.panels.filter((p) => p.narration).length;
+      msgs.push(`Script imported for ${n} panel(s); ${filled}/${state.panels.length} panels now have a line.`);
+      const missing = state.panels.map((p, i) => (p.narration ? 0 : i + 1)).filter(Boolean);
+      if (missing.length && missing.length < state.panels.length) msgs.push(`Missing: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? '…' : ''} — send those sheets again and paste the reply.`);
+    }
+    if (meta) {
+      await fillMeta(MS.cleanMetadata(meta));
+      msgs.push('YouTube title, description and tags filled in.');
+    }
+    $('freeImportMeta').textContent = msgs.join(' ');
+    setStatus(msgs[0]);
+    $('freeReply').value = '';
+    markSteps();
+  }
+
+  function openRecorder() {
+    if (!state.panels.length) return;
+    pause();
+    new MS.Recorder({
+      panels: state.panels,
+      an: state.an,
+      strip: state.strip,
+      startIndex: Math.max(0, MS.findPanelIndex(state.panels, state.time)),
+      onClose: (count) => {
+        if (!count) return;
+        if (state.voice && !state.voice.ai) dropVoice();
+        state.voice = state.voice && state.voice.ai ? state.voice : { ai: true };
+        state.aiDirty = true;
+        applyTiming();
+        renderPanels(true);
+        markSteps();
+        setStatus(`Recorded ${count} clip(s). Panels now follow your voice.`);
+      },
+    });
+  }
 
   /* ---------------- preview ---------------- */
   const pv = $('preview');
@@ -905,14 +1012,23 @@
   $('aiMeta').addEventListener('click', () => runAi('meta'));
   $('aiCancel').addEventListener('click', () => state.aiTask && state.aiTask.abort());
   $('ttsProvider').addEventListener('change', ttsHelp);
+  $('aiMode').addEventListener('change', setMode);
+  $('freeSheets').addEventListener('click', downloadSheets);
+  $('freeCopy').addEventListener('click', () => copyText(MS.freeScriptPrompt(proj, aiSettings()), 'Prompt copied. Paste it in the AI chat with the sheets attached.'));
+  $('freeImport').addEventListener('click', importReply);
+  $('freeMetaCopy').addEventListener('click', () => copyText(MS.freeMetaPrompt(proj, aiSettings()), 'YouTube prompt copied. Paste it in the AI chat, then paste the reply into box 3 and press Import.'));
+  $('templateMeta').addEventListener('click', () => fillMeta(MS.templateMetadata(proj, aiSettings())));
+  $('recVoice').addEventListener('click', openRecorder);
   ttsHelp();
   // remember settings in this browser only
-  ['aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
     const v = store.get(id);
     if (v != null) $(id).value = v;
     $(id).addEventListener('change', () => store.set(id, $(id).value));
   });
   ttsHelp();
+  if (store.get('aiMode') == null && $('aiKey').value) $('aiMode').value = 'api';
+  setMode();
   $('musicDrop').hidden = musicMode() !== 'file';
 
   // YouTube

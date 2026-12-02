@@ -204,3 +204,35 @@ input[type="password"], input[type="datetime-local"] {
 #thumbCanvas { width: 100%; height: auto; border-radius: 8px; display: block; border: 1px solid var(--border); }
 .pbody textarea { padding: 4px 6px; font-size: 12px; min-height: 54px; }
 .voiced { color: var(--accent); font-weight: 600; }
+
+/* free mode */
+body.mode-free .api-only, body.mode-api .free-only { display: none !important; }
+.free-steps ol { padding-left: 0; margin: 8px 0 0; list-style: none; display: grid; gap: 10px; }
+.free-steps li { display: grid; gap: 4px; }
+.free-steps .btn { margin-top: 0; width: 100%; }
+.free-steps small, small.hint { color: var(--muted); font-size: 11px; display: block; }
+#recVoice { width: 100%; }
+
+/* recorder overlay */
+.rec-overlay {
+  position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.72);
+  display: grid; place-items: center; padding: 16px;
+}
+.rec-box {
+  background: var(--surface); color: var(--text); border-radius: 14px; border: 1px solid var(--border);
+  width: min(1100px, 100%); max-height: 100%; overflow: auto; padding: 16px;
+}
+.rec-top { display: flex; gap: 12px; align-items: center; }
+.rec-top .rec-count { color: var(--muted); font-size: 13px; flex: 1; }
+.rec-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; margin-top: 12px; }
+.rec-img { background: #0b0b0f; border-radius: 10px; display: grid; place-items: center; min-height: 240px; padding: 8px; }
+.rec-img canvas { max-width: 100%; max-height: 60vh; }
+.rec-text { font-size: 24px; line-height: 1.45; font-weight: 600; min-height: 120px; }
+.rec-level { height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; margin-top: 14px; border: 1px solid var(--border); }
+.rec-level div { height: 100%; width: 0; background: var(--muted); transition: width .05s; }
+.rec-level div.hot { background: var(--danger); }
+.rec-status { margin-top: 10px; font-size: 13px; color: var(--muted); min-height: 1.4em; }
+.rec-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.rec-btns .btn { flex: 1; width: auto; }
+.rec-help { color: var(--muted); font-size: 12px; }
+@media (max-width: 800px) { .rec-main { grid-template-columns: 1fr; } .rec-text { font-size: 19px; } }
