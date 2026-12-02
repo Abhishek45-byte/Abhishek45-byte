@@ -60,6 +60,7 @@
       shadow: $('optShadow').checked,
       vignette: $('optVignette').checked,
       watermark: $('optWatermark').value.trim(),
+      motion: +$('optMotion').value / 50,
     };
   }
   const memesOn = () => +$('memeFreq').value > 0;
@@ -156,7 +157,7 @@
   /* ---------------- timing ---------------- */
   function rebuildAiVoice() {
     if (state.voice && state.voice.parts) state.voice.parts.forEach((x) => x.url && URL.revokeObjectURL(x.url));
-    const V = MS.buildAiVoiceTrack(state.panels);
+    const V = MS.buildAiVoiceTrack(state.panels, +$('optMinDur').value);
     V.parts.forEach((x) => (x.url = URL.createObjectURL(x.file)));
     state.voice = V;
     state.vPart = -1;
@@ -184,10 +185,10 @@
       durs = P.map((p) => p.aiDur);
     } else if (state.voice) {
       const weights = P.map((p) => Math.max(0.1, +p.weight || 1));
-      durs = MS.syncToVoice(weights, state.voice.duration, state.pa, { pausePriority: +$('optPausePri').value / 100 });
+      durs = MS.syncToVoice(weights, state.voice.duration, state.pa, { pausePriority: +$('optPausePri').value / 100, minDur: +$('optMinDur').value });
     } else {
       const weights = P.map((p) => Math.max(0.1, +p.weight || 1) * (p.narration ? 0.6 + p.narration.length / 90 : 1));
-      durs = MS.durationsFromWeights(weights, +$('optBase').value);
+      durs = MS.durationsFromWeights(weights, +$('optBase').value).map((d) => Math.max(+$('optMinDur').value, d));
     }
     P.forEach((p, i) => (p.dur = durs[i]));
     MS.layoutTimes(P);
@@ -631,6 +632,85 @@
     });
   }
 
+  /* ---------------- reference video style ---------------- */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function setRange(id, v) {
+    const el = $(id);
+    el.value = v;
+    el.dispatchEvent(new Event('input'));
+  }
+
+  /** Apply a style object (from Gemini or from measuring a video file). */
+  function applyStyle(st, source) {
+    const done = [];
+    if (+st.seconds_per_panel > 0) {
+      const sec = clamp(+st.seconds_per_panel, 1, 12);
+      setRange('optBase', Math.round(sec * 2) / 2);
+      setRange('optMinDur', clamp(Math.round(sec * 0.7 * 2) / 2, 1, 10));
+      done.push(`${sec.toFixed(1)} s per panel`);
+    }
+    if (st.motion_strength != null && !isNaN(+st.motion_strength)) {
+      setRange('optMotion', clamp(Math.round(+st.motion_strength), 0, 100));
+      done.push(`camera motion ${Math.round(+st.motion_strength)}%`);
+    }
+    if (st.narration_style || st.hook_style) {
+      $('aiStyle').value = [st.narration_style, st.hook_style ? `Opening: ${st.hook_style}` : ''].filter(Boolean).join(' ');
+      $('aiStyle').dispatchEvent(new Event('change'));
+      done.push('narration style');
+    }
+    if (st.language && MS.LANGUAGES[st.language]) {
+      $('aiLang').value = st.language;
+      $('aiLang').dispatchEvent(new Event('change'));
+      done.push(`language ${st.language}`);
+    }
+    if (Array.isArray(st.transitions)) {
+      const ok = st.transitions.map((t) => String(t).toLowerCase()).filter((t) => MS.TRANSITIONS[t]);
+      MS.stylePrefs.transitions = ok.length ? ok : null;
+      if (ok.length) done.push(`transitions: ${ok.join(', ')}`);
+    }
+    if (st.meme_frequency != null && !isNaN(+st.meme_frequency)) {
+      setRange('memeFreq', clamp(Math.round(+st.meme_frequency), 0, 100));
+      done.push(`memes ${Math.round(+st.meme_frequency)}%`);
+    }
+    if (st.music_mood && MS.MUSIC_MOODS[st.music_mood]) {
+      MS.stylePrefs.musicMood = st.music_mood;
+      done.push(`${st.music_mood} music`);
+    }
+    if (st.music_volume != null && !isNaN(+st.music_volume)) {
+      setRange('optMusicVol', clamp(Math.round(+st.music_volume * 0.6), 0, 100));
+      done.push('music volume');
+    }
+    if (st.format === 'portrait' || st.format === 'landscape') {
+      const want = st.format === 'portrait' ? 'portrait' : 'landscape';
+      if ($('optFormat').value !== want) {
+        $('optFormat').value = want;
+        $('optFormat').dispatchEvent(new Event('change'));
+      }
+      done.push(want === 'portrait' ? '9:16 format' : '16:9 format');
+    }
+    readStyle();
+    if (state.panels.length) {
+      MS.autoAssign(state.panels, isPortrait(), true);
+      if (state.voice && state.voice.ai) state.aiDirty = true;
+      applyTiming();
+      renderPanels(true);
+    }
+    $('refMeta').textContent = `Style applied from ${source}: ${done.join(' · ') || 'nothing recognised'}.` + (st.notes ? ` Notes: ${st.notes}` : '');
+    setStatus('Reference style applied');
+  }
+
+  async function analyzeRef(files) {
+    const f = files[0];
+    try {
+      $('refMeta').textContent = 'Measuring the reference video…';
+      const a = await MS.analyzeReferenceVideo(f, (x) => ($('refMeta').textContent = `Measuring the reference video… ${Math.round(x * 100)}%`));
+      applyStyle(MS.styleFromAnalysis(a), f.name);
+    } catch (e) {
+      console.error(e);
+      $('refMeta').textContent = e.message;
+    }
+  }
+
   /* ---------------- preview ---------------- */
   const pv = $('preview');
   const pctx = pv.getContext('2d', { alpha: false });
@@ -963,6 +1043,21 @@
   bindRange('optMusicVol', (v) => v + '%', rebuildEnvelope);
   bindRange('memeFreq', (v) => (v === 0 ? 'off' : v + '%'), () => { if (!state.scripted) MS.autoMemes(state.panels, +$('memeFreq').value / 100); renderPanels(true); drawPreview(); });
   bindRange('sfxVol', (v) => v + '%');
+  bindRange('optMinDur', (v) => v + ' s', () => { state.aiDirty = true; applyTiming(); });
+  bindRange('optMotion', (v) => (v === 0 ? 'still' : v + '%'));
+  $('optMotion').addEventListener('input', () => { readStyle(); drawPreview(); });
+  $('refCopy').addEventListener('click', () => {
+    const link = $('refLink').value.trim();
+    if (!link) { $('refMeta').textContent = 'Paste the YouTube link first.'; return; }
+    copyText(MS.referencePrompt(link), 'Prompt copied. Paste it in Gemini, then paste its reply here.');
+    $('refMeta').textContent = 'Prompt copied. Paste it in Gemini (gemini.google.com), then paste the reply above and press Apply style.';
+  });
+  $('refApply').addEventListener('click', () => {
+    const st = MS.parseStyleReply($('refReply').value);
+    if (!st) { $('refMeta').textContent = 'No style JSON found in that reply. Copy Gemini\'s whole answer and try again.'; return; }
+    applyStyle(st, 'the reference video');
+  });
+  setupDrop('refDrop', 'refInput', analyzeRef);
   $('musicMode').addEventListener('change', () => {
     $('musicDrop').hidden = musicMode() !== 'file';
     $('musicMeta').textContent = musicMode() === 'file' && state.musicFile ? 'Your music file' : '';

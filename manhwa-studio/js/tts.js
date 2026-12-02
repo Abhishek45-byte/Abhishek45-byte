@@ -151,7 +151,7 @@
    * Join the panel clips into one voice track. Panels without a clip get a short
    * silent hold. Sets p.aiDur and returns a voice object like decodeVoiceFiles().
    */
-  MS.buildAiVoiceTrack = function (panels) {
+  MS.buildAiVoiceTrack = function (panels, minDur = 1.2) {
     const sr = MS.SAMPLE_RATE;
     const lead = Math.round(0.12 * sr);
     let len = 0;
@@ -159,7 +159,7 @@
       const clip = p.clip && p.clipText === p.narration ? p.clip : null;
       const hold = clip ? 0 : Math.round((p.narration ? 2.2 : 1.6) * sr);
       const body = clip ? clip.length : hold;
-      const n = Math.max(Math.round(1.2 * sr), lead + body + Math.round(gapAfter(p, i) * sr));
+      const n = Math.max(Math.round(Math.max(1.2, minDur) * sr), lead + body + Math.round(gapAfter(p, i) * sr));
       const at = len;
       len += n;
       return { clip, at, n };

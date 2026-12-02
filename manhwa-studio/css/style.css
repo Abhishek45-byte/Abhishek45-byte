@@ -236,3 +236,5 @@ body.mode-free .api-only, body.mode-api .free-only { display: none !important; }
 .rec-btns .btn { flex: 1; width: auto; }
 .rec-help { color: var(--muted); font-size: 12px; }
 @media (max-width: 800px) { .rec-main { grid-template-columns: 1fr; } .rec-text { font-size: 19px; } }
+
+.link-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }

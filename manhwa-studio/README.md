@@ -11,7 +11,7 @@ Nothing is uploaded to a server: images, voiceover and the finished video stay o
 
    | Panel looks like | Camera | Filter | Transition |
    |---|---|---|---|
-   | Tall (long vertical panel) | Scrolls down through it | — | Crossfade |
+   | Tall (long vertical panel) | Slow zoom (whole panel) | — | Crossfade |
    | Wide panel (in 9:16 Shorts mode) | Pans left / right | — | — |
    | Lots of action lines and contrast | Impact punch + shake | — | White flash |
    | Lots of red | Tension shake | Rage (red pulse) | — |
@@ -26,6 +26,27 @@ Nothing is uploaded to a server: images, voiceover and the finished video stay o
 5. **Optional background music** loops under the narration and gets quieter while you speak.
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
+
+## Reference video (copy a style you like)
+
+- **YouTube link:** paste the link and press **Copy prompt for Gemini**, then paste the prompt into gemini.google.com (Gemini can watch YouTube links). Paste its reply into the app and press **Apply style**. The app sets:
+  - seconds per panel and the minimum time per panel
+  - narration style and how the video opens (used when writing the script)
+  - language
+  - camera motion
+  - which transitions are used
+  - how often memes appear
+  - music mood and volume
+  - 16:9 or 9:16
+- **Video file:** upload the reference video instead. The app measures the first 8 minutes on your computer: how long each shot lasts, how much the picture moves, and the format.
+
+Only the style is copied, never the other video's script or footage. A web page cannot download YouTube videos itself, which is why the link goes through Gemini.
+
+## Pace and motion
+
+- **Minimum time per panel** (Voiceover section, default 3 s): no panel flashes by faster than this, even with a quick voiceover.
+- **Camera motion** (Video section, 0–100): how much panels zoom or shake; 0 keeps them completely still.
+- Up/down scrolling on tall panels was removed. Tall panels now show whole, with a slow zoom.
 
 ## Free mode (no API key)
 
@@ -113,6 +134,7 @@ js/ai.js            Claude: script from panel images, YouTube metadata
 js/tts.js           AI voiceover (ElevenLabs / OpenAI / Cartesia), per-panel clips
 js/free.js          free mode: panel sheets, chat prompts, reply import, template metadata
 js/recorder.js      teleprompter voice recorder (per-panel clips)
+js/reference.js     style from a reference video (Gemini prompt, or measuring a video file)
 js/memes.js         reaction stickers, your meme images, sound effects
 js/music.js         mood sections + synthesised background music
 js/youtube.js       Google sign-in, resumable upload, thumbnail

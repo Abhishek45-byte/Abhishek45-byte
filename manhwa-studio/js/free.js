@@ -118,6 +118,8 @@ Reply with ONLY a JSON object, no other text:
     return found;
   }
 
+  MS.extractJson = extractJson;
+
   /**
    * Read a pasted AI reply. Returns { items: [...script items], meta: {...} | null }.
    */

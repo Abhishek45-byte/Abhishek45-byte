@@ -144,6 +144,31 @@
       </section>
 
       <section class="card">
+        <h2><span class="num">★</span> Reference video (style)</h2>
+        <p class="hint-top">Share a video you like and your video copies its <b>style</b> (pace, narration tone, effects, memes, music), not its content.</p>
+        <div class="field">
+          <label for="refLink">YouTube link</label>
+          <input type="text" id="refLink" placeholder="https://www.youtube.com/watch?v=…" />
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="refCopy" type="button">Copy prompt for Gemini</button>
+          <a class="btn link-btn" href="https://gemini.google.com/app" target="_blank" rel="noopener">Open Gemini ↗</a>
+        </div>
+        <small class="hint">Gemini can watch YouTube links. Paste the prompt there, then paste its reply below.</small>
+        <div class="field">
+          <label for="refReply">Gemini's reply</label>
+          <textarea id="refReply" rows="3" placeholder='{"seconds_per_panel": 4, …}'></textarea>
+        </div>
+        <button class="btn" id="refApply" type="button">Apply style</button>
+        <label class="drop small" id="refDrop">
+          <input type="file" id="refInput" accept="video/*" hidden />
+          <strong>Or upload the reference video file</strong>
+          <span>Measured on your computer: time per shot, motion, format.</span>
+        </label>
+        <p class="meta" id="refMeta"></p>
+      </section>
+
+      <section class="card">
         <h2><span class="num">3</span> Voiceover</h2>
         <p class="hint-top">Already recorded the whole narration? Upload it here and panels sync to its pauses. To record panel by panel, use "🎙 Record my voice" in the AI studio.</p>
         <label class="drop small" id="voiceDrop">
@@ -163,7 +188,12 @@
         <button class="btn" id="resync" type="button" disabled>Re-sync to voice</button>
         <div class="field">
           <label for="optBase">Seconds per panel (no voiceover) <output id="optBaseOut"></output></label>
-          <input type="range" id="optBase" min="1" max="10" step="0.5" value="3.5" />
+          <input type="range" id="optBase" min="1" max="12" step="0.5" value="4.5" />
+        </div>
+        <div class="field">
+          <label for="optMinDur">Minimum time per panel <output id="optMinDurOut"></output></label>
+          <input type="range" id="optMinDur" min="1" max="10" step="0.5" value="3" />
+          <small>Panels never flash by faster than this, even with a quick voiceover.</small>
         </div>
       </section>
 
@@ -240,6 +270,11 @@
               <option value="white">White</option>
             </select>
           </div>
+        </div>
+        <div class="field">
+          <label for="optMotion">Camera motion <output id="optMotionOut"></output></label>
+          <input type="range" id="optMotion" min="0" max="100" value="40" />
+          <small>How much panels zoom / shake. 0 = completely still.</small>
         </div>
         <label class="check"><input type="checkbox" id="optShadow" checked /> Panel shadow</label>
         <label class="check"><input type="checkbox" id="optVignette" checked /> Soft vignette</label>
@@ -378,6 +413,7 @@
   <script src="js/youtube.js"></script>
   <script src="js/free.js"></script>
   <script src="js/recorder.js"></script>
+  <script src="js/reference.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
