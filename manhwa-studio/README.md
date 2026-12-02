@@ -27,6 +27,35 @@ Nothing is uploaded to a server: images, voiceover and the finished video stay o
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
 
+## AI studio (script, voice, memes, music, YouTube)
+
+Press **✨ Auto-make video** after uploading the chapter. It runs these steps; each also has its own button:
+
+1. **AI script:** Claude (`claude-opus-5-5`) looks at every panel, 14 at a time, keeping track of the story so far. It writes the narration for each panel in Hinglish, Hindi or English. It also tags each panel with a mood and, for funny or shocking moments, a meme reaction. You can edit any line in the panel list. Before it runs, the app shows the estimated Claude cost (roughly $0.07 for 8 panels, about $7 for 800). If Claude declines a request, the API automatically retries it on a fallback model (`fallbacks: "default"`).
+2. **AI voiceover:** every panel's line is spoken by ElevenLabs (`eleven_multilingual_v2`, handles Hindi) or OpenAI (`gpt-4o-mini-tts`). Because each panel has its own clip, panel changes line up exactly with the voice. The pauses between lines vary slightly with the mood. After you edit a line, only the changed panels are voiced again. The finished voice track can be downloaded as WAV.
+3. **Memes:** reaction stickers (😱 WHAT?!, 😂 LOL, 💀, 🔥 …) pop in with a sound effect at the moments Claude marked. Without a script, they are placed from the panel effects. The stickers and sounds are made in code, so there is nothing to license. Add your own meme images named after the reaction (`shock.png`, `laugh-2.jpg`…) and those are used instead.
+4. **Automatic music:** the video is split into mood sections (calm / sad / mystery / tense / epic). Each section gets a loop synthesised in the browser, with crossfades between sections, and the music gets quieter while the narrator speaks. It contains no copyrighted tracks, so it should not trigger Content ID music claims.
+5. **YouTube metadata:** Claude writes the title, a 1500–3000 character description with timestamped chapters, tags, hashtags, the channel niche, and the thumbnail text. A 1280×720 thumbnail is made from the most striking panel.
+6. **Upload:** connect your channel and upload with one click, or tick "Upload automatically when export finishes".
+
+### Keys you need
+
+| What | Where to get it | Used for |
+|---|---|---|
+| Claude API key | console.anthropic.com → API keys | script + description |
+| ElevenLabs **or** OpenAI API key | elevenlabs.io / platform.openai.com | AI voice |
+| Google OAuth client ID | console.cloud.google.com (steps in the app's YouTube section) | YouTube upload |
+
+Keys are typed into the page and saved only in your browser's local storage. They are not in the code and are not sent anywhere except to that service. Don't use this on a shared computer, and don't put keys into the repository.
+
+### YouTube limits to know
+
+- **New Google Cloud projects upload as private only.** YouTube locks videos uploaded through an unverified API project to *private* until the project passes Google's API audit (a form in the Google Cloud console). Until then, upload as private and switch the video to public in YouTube Studio.
+- The default API quota allows about **6 uploads per day**.
+- Custom thumbnails need a channel verified on YouTube (phone verification).
+- YouTube asks creators to tick **"altered or synthetic content"** only for realistic content that could be mistaken for real people or events. An AI narrator voice over manhwa panels usually doesn't need it, but the checkbox is there.
+- Monetisation: YouTube's "inauthentic / reused content" rules look at whether videos add original value, not at whether the voice is AI. Edit the script, add your own commentary, and keep each video distinct. Using someone else's manhwa art is also your own copyright responsibility.
+
 ## How to run it
 
 It is a static website, no install or build step.
@@ -66,6 +95,12 @@ js/audio.js         voiceover pauses, panel/voice sync, music ducking
 js/render.js        frame renderer (shared by preview and export)
 js/timeline.js      waveform timeline with draggable panel changes
 js/export.js        MP4 export (WebCodecs + mp4-muxer), WebM fallback
+js/ai.js            Claude: script from panel images, YouTube metadata
+js/tts.js           AI voiceover (ElevenLabs / OpenAI), per-panel clips
+js/memes.js         reaction stickers, your meme images, sound effects
+js/music.js         mood sections + synthesised background music
+js/youtube.js       Google sign-in, resumable upload, thumbnail
 js/app.js           wiring
-vendor/mp4-muxer.js mp4-muxer 5.2.1 (MIT)
+vendor/mp4-muxer.js       mp4-muxer 5.2.1 (MIT)
+vendor/anthropic-sdk.js   Anthropic TypeScript SDK 1.16.0 (Apache-2.0) + zod 4 (MIT), bundled for the browser
 ```

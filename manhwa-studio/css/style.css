@@ -183,3 +183,24 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
   .steps { display: none; }
   .status { max-width: 55vw; }
 }
+
+/* AI / YouTube additions */
+textarea {
+  width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; resize: vertical;
+}
+input[type="password"], input[type="datetime-local"] {
+  width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px;
+}
+.hint-top { color: var(--muted); font-size: 12px; margin: -4px 0 4px; }
+.btn-row { display: flex; gap: 8px; align-items: center; }
+.btn-row .btn { flex: 1; }
+.btn-row input { flex: 1; margin-top: 12px; }
+.ai-card { border-color: var(--accent); }
+.steps-list { padding-left: 18px; margin: 8px 0; font-size: 12px; color: var(--muted); }
+.steps-list li { margin-bottom: 4px; }
+.thumb-wrap { margin-top: 12px; }
+#thumbCanvas { width: 100%; height: auto; border-radius: 8px; display: block; border: 1px solid var(--border); }
+.pbody textarea { padding: 4px 6px; font-size: 12px; min-height: 54px; }
+.voiced { color: var(--accent); font-weight: 600; }

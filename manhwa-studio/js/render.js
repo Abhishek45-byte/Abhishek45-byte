@@ -286,6 +286,9 @@
       drawScene(ctx, W, H, proj, p, lt, 1);
     }
 
+    // meme reaction sticker
+    if (MS.drawMeme && p.meme && proj.style.memes !== false) MS.drawMeme(ctx, W, H, p, lt, i);
+
     // fade from / to black at the very start and end
     const total = P[P.length - 1].start + P[P.length - 1].dur;
     const edge = Math.min(t / 0.5, (total - t) / 0.8);

@@ -76,7 +76,7 @@
     const c0 = ab.getChannelData(0), c1 = ab.numberOfChannels > 1 ? ab.getChannelData(1) : c0;
     const L = new Int16Array(n), R = new Int16Array(n);
     for (let k = 0; k < n; k++) { L[k] = toI16(c0[k]); R[k] = toI16(c1[k]); }
-    return { L, R, length: n, duration: n / MS.SAMPLE_RATE };
+    return { type: 'file', L, R, length: n, duration: n / MS.SAMPLE_RATE };
   };
 
   /** RMS energy (dB) per 10 ms frame, plus peaks for the waveform. */
@@ -275,13 +275,20 @@
     return env;
   };
 
-  /** Generator: yields [left, right, offsetSamples] of the voice + ducked music mix. */
-  MS.mixChunks = function* ({ voice, music, envelope, totalSec, chunk = 48000 }) {
+  /**
+   * Generator: yields [left, right, offsetSamples] of the final mix:
+   * voice + ducked music (uploaded file or automatic soundtrack) + meme sound effects.
+   */
+  MS.mixChunks = function* ({ voice, music, envelope, sfx, sfxVolume = 0.8, totalSec, chunk = 48000 }) {
     const sr = MS.SAMPLE_RATE;
     const total = Math.ceil(totalSec * sr);
     const V = voice ? voice.data : null;
     const hop = Math.round(sr * FRAME);
     const k = 1 / 32768;
+    const auto = music && music.type === 'auto' && music.sections.length ? music : null;
+    const file = music && !auto && music.L ? music : null;
+    const autoState = { k: 0 };
+    const events = (sfx || []).map((e) => ({ at: Math.round(e.time * sr), buf: MS.getSfx(e.name) })).sort((a, b) => a.at - b.at);
     for (let off = 0; off < total; off += chunk) {
       const n = Math.min(chunk, total - off);
       const L = new Float32Array(n), R = new Float32Array(n);
@@ -289,14 +296,35 @@
         const s = off + i;
         let l = 0, r = 0;
         if (V && s < V.length) l = r = V[s] * k;
-        if (music) {
-          const ms = s % music.length;
+        if (file || auto) {
           const g = envelope ? envelope[Math.min(envelope.length - 1, Math.floor(s / hop))] : 0.3;
-          l += music.L[ms] * k * g;
-          r += music.R[ms] * k * g;
+          if (file) {
+            const ms = s % file.length;
+            l += file.L[ms] * k * g;
+            r += file.R[ms] * k * g;
+          } else {
+            const [ml, mr] = MS.autoMusicSample(auto, s, autoState);
+            l += ml * k * g;
+            r += mr * k * g;
+          }
         }
-        L[i] = l > 1 ? 1 : l < -1 ? -1 : l;
-        R[i] = r > 1 ? 1 : r < -1 ? -1 : r;
+        L[i] = l;
+        R[i] = r;
+      }
+      // sound effects overlapping this chunk
+      for (const e of events) {
+        if (e.at >= off + n) break;
+        const end = e.at + e.buf.length;
+        if (end <= off) continue;
+        for (let s = Math.max(off, e.at); s < Math.min(end, off + n); s++) {
+          const v = e.buf[s - e.at] * sfxVolume;
+          L[s - off] += v;
+          R[s - off] += v;
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        L[i] = L[i] > 1 ? 1 : L[i] < -1 ? -1 : L[i];
+        R[i] = R[i] > 1 ? 1 : R[i] < -1 ? -1 : R[i];
       }
       yield [L, R, off];
     }

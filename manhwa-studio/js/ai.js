@@ -1,0 +1,257 @@
+/*
+ * ai.js — Claude writes the narration script from the panel images, picks a
+ * mood and an optional meme reaction for each panel, and writes the YouTube
+ * title, description, tags and thumbnail text.
+ *
+ * Uses the official Anthropic SDK (vendor/anthropic-sdk.js) straight from the
+ * browser with the user's own API key, which stays in this browser.
+ */
+(function () {
+  const MS = (window.MS = window.MS || {});
+
+  const MODEL = 'claude-opus-5-5';
+  const BATCH = 14; // panels per request
+
+  MS.MOODS = ['calm', 'funny', 'tense', 'action', 'sad', 'dark', 'mystery', 'epic', 'romantic'];
+  MS.MEME_TAGS = ['none', 'shock', 'laugh', 'sus', 'facepalm', 'fire', 'sad', 'dead', 'rage', 'cool', 'bruh', 'wow', 'love'];
+
+  MS.LANGUAGES = {
+    hinglish: 'Hinglish (Hindi written in Roman letters, mixed with common English words, the way Indian YouTubers talk)',
+    hindi: 'Hindi in Devanagari script',
+    english: 'English',
+  };
+
+  function client(apiKey) {
+    if (!window.AnthropicSDK) throw new Error('Anthropic SDK failed to load.');
+    if (!apiKey) throw new Error('Add your Claude API key first.');
+    return new AnthropicSDK.Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 4 });
+  }
+
+  function errorText(e) {
+    const A = AnthropicSDK.Anthropic;
+    if (e instanceof A.AuthenticationError) return 'Claude API key is not valid.';
+    if (e instanceof A.PermissionDeniedError) return 'This Claude API key is not allowed to use this model.';
+    if (e instanceof A.RateLimitError) return 'Claude rate limit hit. Wait a minute and try again.';
+    if (e instanceof A.BadRequestError) return 'Claude rejected the request: ' + e.message;
+    if (e instanceof A.APIConnectionError) return 'Could not reach Claude (network).';
+    if (e instanceof A.APIError) return `Claude API error ${e.status}: ${e.message}`;
+    return e.message || String(e);
+  }
+  MS.aiErrorText = errorText;
+
+  /** JPEG (base64, no prefix) of a panel, longest side <= maxSide. */
+  async function panelJpeg(proj, p, maxSide = 768) {
+    const entry = await MS.preparePanel(proj.strip, p);
+    const src = entry.canvas;
+    const f = Math.min(1, maxSide / Math.max(src.width, src.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(src.width * f));
+    cv.height = Math.max(1, Math.round(src.height * f));
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.82).split(',')[1];
+  }
+
+  /** Rough cost (USD) of writing the script, for the confirm dialog. */
+  MS.estimateScriptCost = function (nPanels) {
+    const inTok = nPanels * 1250 + Math.ceil(nPanels / BATCH) * 1500;
+    const outTok = nPanels * 140;
+    return (inTok * 4 + outTok * 20) / 1e6;
+  };
+
+  function scriptSystem(o) {
+    return `You are the narrator of a popular manhwa / webtoon recap channel on YouTube. You turn chapter panels into a gripping spoken recap.
+
+Write in ${MS.LANGUAGES[o.language] || o.language}.
+Tone: ${o.style || 'energetic, dramatic storyteller who keeps viewers hooked'}.
+
+For each panel you are shown, write the narration that plays while that panel is on screen:
+- Tell the story: what happens, who says what (paraphrase dialogue in your own words, do not just read speech bubbles aloud), and why it matters.
+- Usually 1-3 short spoken sentences (about 8-35 words). A big reveal or fight beat can be longer; a plain transition panel can be a few words or empty.
+- Write for the ear: natural spoken rhythm, contractions, short sentences, occasional rhetorical questions and hooks. No stage directions, no emojis, no markdown, no "in this panel".
+- Keep character names consistent with the story so far. If a name is unknown, describe the person ("the masked guy").
+- Continue smoothly from the previous narration; never restart or re-introduce the story mid-chapter.
+
+Also for each panel:
+- mood: the feeling of the moment (used to pick background music and effects).
+- meme: a reaction sticker ONLY for genuinely funny, shocking, cringe or hype beats, at most about one every 8 panels; otherwise "none".
+- meme_caption: 1-3 punchy words for the sticker when meme is not "none" (in the same language), else "".`;
+  }
+
+  function scriptSchema() {
+    const { z } = AnthropicSDK;
+    return z.object({
+      panels: z.array(
+        z.object({
+          panel: z.number().int(),
+          narration: z.string(),
+          mood: z.enum(MS.MOODS),
+          meme: z.enum(MS.MEME_TAGS),
+          meme_caption: z.string(),
+        })
+      ),
+      story_so_far: z.string(),
+    });
+  }
+
+  async function parse(c, params, signal) {
+    const res = await c.beta.messages.parse(
+      {
+        model: MODEL,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        ...params,
+      },
+      { signal }
+    );
+    if (res.stop_reason === 'refusal') {
+      const why = res.stop_details && res.stop_details.explanation;
+      throw new Error('Claude declined this request' + (why ? `: ${why}` : '.'));
+    }
+    if (res.stop_reason === 'max_tokens') throw new Error('Claude ran out of output space; try again.');
+    if (!res.parsed_output) throw new Error('Claude returned an unexpected format; try again.');
+    return res.parsed_output;
+  }
+
+  /**
+   * Write narration for every panel (in batches, carrying the story forward).
+   * o: { apiKey, language, style, title, context, onProgress(done,total,text), signal }
+   * Sets p.narration, p.mood, p.meme on each panel.
+   */
+  MS.writeScript = async function (proj, o) {
+    const c = client(o.apiKey);
+    const P = proj.panels;
+    const system = scriptSystem(o);
+    let story = o.context ? `Background from the creator: ${o.context}` : '';
+    let recent = [];
+    for (let b = 0; b < P.length; b += BATCH) {
+      if (o.signal && o.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+      const batch = P.slice(b, b + BATCH);
+      o.onProgress && o.onProgress(b, P.length, `Writing script: panels ${b + 1}-${b + batch.length} of ${P.length}…`);
+      const content = [];
+      content.push({
+        type: 'text',
+        text:
+          (o.title ? `Series / video: ${o.title}\n` : '') +
+          (story ? `Story so far: ${story}\n` : 'This is the start of the video. Open with a strong hook.\n') +
+          (recent.length ? `Your last lines were:\n${recent.map((l) => '- ' + l).join('\n')}\n` : '') +
+          `Here are panels ${b + 1} to ${b + batch.length} of ${P.length}, in reading order.` +
+          (b + batch.length >= P.length ? ' These are the final panels: end with a cliffhanger line that makes people want the next part.' : ''),
+      });
+      for (let k = 0; k < batch.length; k++) {
+        content.push({ type: 'text', text: `Panel ${b + k + 1}:` });
+        content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await panelJpeg(proj, batch[k]) } });
+      }
+      content.push({
+        type: 'text',
+        text: `Return exactly ${batch.length} items, panel numbers ${b + 1} to ${b + batch.length}, plus an updated story_so_far (under 120 words, names and key events).`,
+      });
+      let out;
+      try {
+        out = await parse(
+          c,
+          {
+            max_tokens: 16000,
+            output_config: { effort: 'medium', format: AnthropicSDK.betaZodOutputFormat(scriptSchema()) },
+            system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+            messages: [{ role: 'user', content }],
+          },
+          o.signal
+        );
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        throw new Error(errorText(e));
+      }
+      const byNum = new Map(out.panels.map((x) => [x.panel, x]));
+      batch.forEach((p, k) => {
+        const x = byNum.get(b + k + 1) || out.panels[k];
+        if (!x) return;
+        p.narration = x.narration.trim();
+        p.mood = x.mood;
+        p.meme = x.meme && x.meme !== 'none' ? { tag: x.meme, caption: x.meme_caption || '' } : null;
+      });
+      story = out.story_so_far;
+      recent = batch.map((p) => p.narration).filter(Boolean).slice(-3);
+    }
+    o.onProgress && o.onProgress(P.length, P.length, 'Script ready');
+  };
+
+  /**
+   * YouTube metadata from the finished script.
+   * Returns { title, description, tags[], hashtags[], niche, thumbnail_text, thumbnail_panel }
+   */
+  MS.writeMetadata = async function (proj, o) {
+    const c = client(o.apiKey);
+    const P = proj.panels;
+    const total = P.length ? P[P.length - 1].start + P[P.length - 1].dur : 0;
+    // chapter markers every ~ total/8 seconds (YouTube needs 00:00 first, >= 10 s apart)
+    const marks = [];
+    const step = Math.max(60, total / 8);
+    for (let t = 0; t < total - 30; t += step) {
+      const i = MS.findPanelIndex(P, t);
+      marks.push({ t: Math.round(P[i].start), line: (P[i].narration || '').slice(0, 140) });
+    }
+    marks[0] && (marks[0].t = 0);
+    const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    let script = P.map((p, i) => `[${i + 1}] ${p.narration || ''}`).join('\n');
+    if (script.length > 60000) script = script.slice(0, 30000) + '\n…\n' + script.slice(-30000);
+    const { z } = AnthropicSDK;
+    const schema = z.object({
+      title: z.string(),
+      description: z.string(),
+      tags: z.array(z.string()),
+      hashtags: z.array(z.string()),
+      niche: z.string(),
+      thumbnail_text: z.string(),
+      thumbnail_panel: z.number().int(),
+    });
+    try {
+      const out = await parse(c, {
+        max_tokens: 8000,
+        output_config: { effort: 'medium', format: AnthropicSDK.betaZodOutputFormat(schema) },
+        system: `You are a YouTube growth expert for manhwa / webtoon recap channels. Write metadata that is accurate to the video (no clickbait that the video does not deliver), searchable, and in ${MS.LANGUAGES[o.language] || o.language} (tags may mix in English search terms).`,
+        messages: [
+          {
+            role: 'user',
+            content: `Video length: ${fmt(total)}. ${o.title ? `Series / topic: ${o.title}. ` : ''}${o.context ? `Creator notes: ${o.context}. ` : ''}${o.channel ? `Channel: ${o.channel}. ` : ''}
+Narration script (panel number in brackets):
+${script}
+
+Suggested chapter points (time - narration at that point):
+${marks.map((m) => `${fmt(m.t)} - ${m.line}`).join('\n')}
+
+Write:
+- title: under 90 characters, curiosity-driven, includes the series name if known.
+- description: 1500-3000 characters. Hook in the first 2 lines, a short spoiler-light summary, a "Chapters" list using the time stamps above (rewrite each label in 2-6 words, first one 0:00), a call to like / subscribe / comment, then 3-5 hashtags on the last line.
+- tags: 15-30 search tags (series name, genre, "manhwa recap", "manhwa explained", character names, language variants), total under 450 characters.
+- hashtags: 3-5, each starting with #.
+- niche: the channel niche in a few words (e.g. "Murim revenge manhwa recaps in Hinglish").
+- thumbnail_text: 2-4 BIG words for the thumbnail.
+- thumbnail_panel: the panel number with the most striking image for the thumbnail.`,
+          },
+        ],
+      });
+      out.tags = trimTags(out.tags);
+      out.title = out.title.slice(0, 100);
+      return out;
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      throw new Error(errorText(e));
+    }
+  };
+
+  function trimTags(tags) {
+    const out = [];
+    let len = 0;
+    for (const t of tags) {
+      const s = t.replace(/[<>]/g, '').trim();
+      if (!s || out.includes(s)) continue;
+      const add = s.length + (s.includes(' ') ? 2 : 0) + (out.length ? 1 : 0);
+      if (len + add > 480) break;
+      out.push(s);
+      len += add;
+    }
+    return out;
+  }
+})();
