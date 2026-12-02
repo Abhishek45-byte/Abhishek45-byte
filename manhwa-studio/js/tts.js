@@ -80,6 +80,7 @@
   }
 
   async function synth(cfg, text, prev, next, signal) {
+    if (cfg.provider === 'puter') return MS.Puter.speak(text, cfg);
     const fn = cfg.provider === 'openai' ? synthOpenAI : cfg.provider === 'cartesia' ? synthCartesia : synthElevenLabs;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -120,7 +121,7 @@
    * cfg: { provider, key, voice, model, instructions }
    */
   MS.voiceAllPanels = async function (panels, cfg, onProgress, signal) {
-    if (!cfg.key) throw new Error('Add your voice API key first.');
+    if (!cfg.key && cfg.provider !== 'puter') throw new Error('Add your voice API key first.');
     const todo = panels.map((p, i) => i).filter((i) => panels[i].narration && (!panels[i].clip || panels[i].clipText !== panels[i].narration));
     let done = 0;
     const worker = async () => {

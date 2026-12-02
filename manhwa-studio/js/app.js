@@ -432,9 +432,14 @@
       title: $('aiSeries').value.trim(),
       context: $('aiContext').value.trim(),
       channel: MS.YT.channel && MS.YT.channel.title,
+      model: $('puterModel').value,
     };
   }
+  const isPuter = () => $('aiMode').value === 'puter';
   function ttsSettings() {
+    if (isPuter()) {
+      return { provider: 'puter', puterProvider: $('puterVoiceProvider').value, voice: $('puterVoice').value.trim(), language: $('aiLang').value };
+    }
     return { provider: $('ttsProvider').value, key: $('ttsKey').value.trim(), voice: $('ttsVoice').value.trim(), language: $('aiLang').value };
   }
   function ttsHelp() {
@@ -458,8 +463,20 @@
     const P = state.panels;
     if (!P.length) return;
     const s = aiSettings();
-    if ((kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
-    if (kind === 'script' || kind === 'all') {
+    const puterMode = isPuter();
+    if (puterMode) {
+      // sign in first, while we still have the click (the Puter popup needs it)
+      try {
+        aiProgress(0, 'Connecting to Puter…');
+        await MS.Puter.ensureSignedIn();
+        showPuterUser();
+      } catch (e) {
+        aiProgress(0, 'Puter: ' + e.message);
+        return;
+      }
+    }
+    if (!puterMode && (kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
+    if (!puterMode && (kind === 'script' || kind === 'all')) {
       const cost = MS.estimateScriptCost(P.length);
       if (!confirm(`Claude will read ${P.length} panels and write the script.\nEstimated Claude cost: about $${cost.toFixed(2)} (charged to your API key).\n\nContinue?`)) return;
     }
@@ -469,7 +486,7 @@
     pause();
     try {
       if (kind === 'script' || kind === 'all') {
-        await MS.writeScript(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
+        await (puterMode ? MS.writeScriptPuter : MS.writeScript)(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
         state.scripted = true;
         P.forEach((p) => (p.memeLocked = false));
         if (state.voice && state.voice.ai) state.aiDirty = true;
@@ -479,7 +496,7 @@
       }
       if (kind === 'voice' || kind === 'all') {
         const t = ttsSettings();
-        if (!t.key) {
+        if (!t.key && t.provider !== 'puter') {
           aiProgress(1, kind === 'all' ? 'Script ready. Add a voice API key (AI voice section) to make the voiceover.' : 'Add your voice API key first (AI voice section).');
           if (kind === 'voice') return;
         } else {
@@ -507,7 +524,7 @@
   }
 
   async function writeMeta() {
-    await fillMeta(await MS.writeMetadata(proj, aiSettings()));
+    await fillMeta(await (isPuter() ? MS.writeMetadataPuter : MS.writeMetadata)(proj, aiSettings()));
   }
 
   async function fillMeta(meta) {
@@ -539,6 +556,41 @@
     const m = $('aiMode').value;
     document.body.classList.toggle('mode-free', m === 'free');
     document.body.classList.toggle('mode-api', m === 'api');
+    document.body.classList.toggle('mode-puter', m === 'puter');
+    if (m === 'puter') initPuter();
+  }
+
+  let puterInit = null;
+  function initPuter() {
+    if (puterInit) return puterInit;
+    puterInit = (async () => {
+      try {
+        const ids = await MS.Puter.listModels();
+        const sel = $('puterModel');
+        const saved = store.get('puterModel');
+        sel.innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('') || '<option value="">Default model</option>';
+        if (saved && ids.includes(saved)) sel.value = saved;
+        showPuterUser();
+      } catch (e) {
+        console.warn('Puter not available:', e.message);
+        $('puterModel').innerHTML = '<option value="">Default model</option>';
+        $('puterUser').textContent = e.message;
+        puterInit = null;
+      }
+    })();
+    return puterInit;
+  }
+
+  async function showPuterUser() {
+    if (!MS.Puter.isSignedIn()) { $('puterUser').textContent = 'Not signed in yet: Puter asks when you press a button below.'; return; }
+    const name = await MS.Puter.userName();
+    $('puterUser').textContent = `Signed in to Puter${name ? ' as ' + name : ''}.`;
+  }
+
+  function puterVoiceHelp() {
+    const v = MS.PUTER_VOICES[$('puterVoiceProvider').value];
+    $('puterVoiceHelp').textContent = v ? v.help : '';
+    $('puterVoice').placeholder = (v && v.voice) || 'default';
   }
 
   async function copyText(text, okMsg) {
@@ -1108,6 +1160,7 @@
   $('aiCancel').addEventListener('click', () => state.aiTask && state.aiTask.abort());
   $('ttsProvider').addEventListener('change', ttsHelp);
   $('aiMode').addEventListener('change', setMode);
+  $('puterVoiceProvider').addEventListener('change', puterVoiceHelp);
   $('freeSheets').addEventListener('click', downloadSheets);
   $('freeCopy').addEventListener('click', () => copyText(MS.freeScriptPrompt(proj, aiSettings()), 'Prompt copied. Paste it in the AI chat with the sheets attached.'));
   $('freeImport').addEventListener('click', importReply);
@@ -1116,13 +1169,15 @@
   $('recVoice').addEventListener('click', openRecorder);
   ttsHelp();
   // remember settings in this browser only
-  ['aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['puterVoiceProvider', 'puterVoice', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
     const v = store.get(id);
     if (v != null) $(id).value = v;
     $(id).addEventListener('change', () => store.set(id, $(id).value));
   });
   ttsHelp();
   if (store.get('aiMode') == null && $('aiKey').value) $('aiMode').value = 'api';
+  $('puterModel').addEventListener('change', () => store.set('puterModel', $('puterModel').value));
+  puterVoiceHelp();
   setMode();
   $('musicDrop').hidden = musicMode() !== 'file';
 

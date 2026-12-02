@@ -40,6 +40,7 @@
   MS.aiErrorText = errorText;
 
   /** JPEG (base64, no prefix) of a panel, longest side <= maxSide. */
+  MS.panelJpeg = (...a) => panelJpeg(...a);
   async function panelJpeg(proj, p, maxSide = 768) {
     const entry = await MS.preparePanel(proj.strip, p);
     const src = entry.canvas;

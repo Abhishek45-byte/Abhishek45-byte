@@ -27,6 +27,17 @@ Nothing is uploaded to a server: images, voiceover and the finished video stay o
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
 
+## Free AI with Puter (default mode)
+
+The AI studio starts in **Free AI with Puter** mode. It uses [Puter.js](https://developer.puter.com), so you don't need any API key:
+
+- **One click:** **✨ Auto-make video** writes the script (the AI looks at your panels, 8 at a time), makes the AI voiceover, and writes the YouTube title, description and tags.
+- **Sign-in:** the first time, a Puter window asks you to sign in or make a free Puter account.
+- **Who pays:** AI usage counts against that Puter account's free allowance. When the allowance runs out, Puter asks for payment, or you can use the copy-paste mode.
+- **AI model:** chosen from the list Puter offers. Claude Sonnet is picked first if available, then Gemini, then GPT.
+- **Voice:** OpenAI, ElevenLabs, Amazon Polly (Hindi voice *Kajal*) or Gemini, all through Puter.
+- **Must be online:** works on GitHub Pages or http://localhost, not when `index.html` is opened as a file.
+
 ## Reference video (copy a style you like)
 
 - **YouTube link:** paste the link and press **Copy prompt for Gemini**, then paste the prompt into gemini.google.com (Gemini can watch YouTube links). Paste its reply into the app and press **Apply style**. The app sets:
@@ -135,6 +146,7 @@ js/tts.js           AI voiceover (ElevenLabs / OpenAI / Cartesia), per-panel cli
 js/free.js          free mode: panel sheets, chat prompts, reply import, template metadata
 js/recorder.js      teleprompter voice recorder (per-panel clips)
 js/reference.js     style from a reference video (Gemini prompt, or measuring a video file)
+js/puter-ai.js      free AI through Puter.js: script, voice, YouTube text
 js/memes.js         reaction stickers, your meme images, sound effects
 js/music.js         mood sections + synthesised background music
 js/youtube.js       Google sign-in, resumable upload, thumbnail
