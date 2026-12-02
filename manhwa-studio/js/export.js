@@ -9,10 +9,17 @@
   const tick = () => new Promise((r) => setTimeout(r, 0));
 
   async function pickVideoCodec(W, H, fps, bitrate) {
-    const avcLevels = fps > 30 ? ['2a', '32', '33', '28'] : ['28', '2a', '32', '33'];
+    // H.264 levels: [hex, max frame size in macroblocks, max macroblocks per second]
+    const LEVELS = [['28', 8192, 245760], ['2a', 8704, 522240], ['32', 22080, 589824], ['33', 36864, 983040], ['34', 36864, 2073600]];
+    const fs = Math.ceil(W / 16) * Math.ceil(H / 16);
+    const avcLevels = LEVELS.filter(([, maxFs, maxMbps]) => fs <= maxFs && fs * fps <= maxMbps).map(([lv]) => lv);
+    const big = W * H > 2560 * 1440;
     const list = [];
     for (const prof of ['6400', '4d00', '4200']) for (const lv of avcLevels) list.push({ codec: `avc1.${prof}${lv}`, mux: 'avc' });
-    list.push({ codec: 'vp09.00.41.08', mux: 'vp9' }, { codec: 'av01.0.09M.08', mux: 'av1' });
+    list.push(
+      { codec: big ? 'vp09.00.51.08' : 'vp09.00.41.08', mux: 'vp9' },
+      { codec: big ? 'av01.0.12M.08' : 'av01.0.09M.08', mux: 'av1' }
+    );
     for (const c of list) {
       const cfg = { codec: c.codec, width: W, height: H, bitrate, framerate: fps };
       if (c.mux === 'avc') cfg.avc = { format: 'avc' };

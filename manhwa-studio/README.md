@@ -24,7 +24,7 @@ Nothing is uploaded to a server: images, voiceover and the finished video stay o
    Every choice can be changed per panel from the dropdowns. "Re-apply auto effects" resets them.
 4. **Upload the voiceover and it syncs automatically.** The app finds the pauses between your sentences and moves to the next panel *on a pause*, giving each panel time in proportion to its "time weight" (busy and tall panels get more). You can fine-tune any panel change by dragging its line on the timeline (it snaps to pauses).
 5. **Optional background music** loops under the narration and gets quieter while you speak.
-6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p or 1440p.
+6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
 
 ## How to run it
@@ -41,6 +41,7 @@ It is a static website, no install or build step.
 - If panel changes happen in the middle of sentences, raise *Change panels only on pauses*. If too few pauses are found, raise *Pause detection*.
 - Give a panel a higher **Time weight** to keep it on screen longer.
 - Space bar plays / pauses the preview.
+- 4K takes about 3–4× longer to export than 1080p and the file is much bigger (~35 Mbps). Most chapter images are only 700–1100 px wide, so 4K is upscaled: it looks sharper on YouTube (higher bitrate) but adds no real detail.
 
 ## Files
 

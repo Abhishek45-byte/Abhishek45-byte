@@ -266,8 +266,17 @@
   };
 
   const cache = new Map();
-  const MAX_CACHE = 14;
+  let MAX_CACHE = 14;
+  let maxPanelW = 1600;
   MS.clearPanelCache = () => cache.clear();
+  /** Bigger crops for 2K/4K export (fewer kept in memory). */
+  MS.setPanelQuality = function (outputHeight) {
+    const w = outputHeight >= 2160 ? 3000 : outputHeight >= 1440 ? 2200 : 1600;
+    if (w === maxPanelW) return;
+    maxPanelW = w;
+    MAX_CACHE = w >= 3000 ? 6 : w >= 2200 ? 10 : 14;
+    cache.clear();
+  };
 
   /** Full-resolution crop of a panel (LRU cached). */
   MS.getPanelCanvas = function (strip, p) {
@@ -279,7 +288,7 @@
       return c;
     }
     const pw = p.x1 - p.x0, ph = p.y1 - p.y0;
-    const f = Math.min(1.5, 1600 / pw, 7000 / ph);
+    const f = Math.min(maxPanelW / 1000, maxPanelW / pw, (maxPanelW * 4.5) / ph);
     const cv = document.createElement('canvas');
     cv.width = Math.max(1, Math.round(pw * f));
     cv.height = Math.max(1, Math.round(ph * f));

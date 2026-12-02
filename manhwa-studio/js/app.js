@@ -407,7 +407,8 @@
     const short = res, long = Math.round((res * 16) / 9 / 2) * 2;
     const W = portrait ? short : long, H = portrait ? long : short;
     const fps = +$('optFps').value;
-    const bitrate = Math.round(((res >= 1440 ? 14 : res >= 1080 ? 8 : 5) * 1e6 * fps) / 30);
+    const mbps = res >= 2160 ? 35 : res >= 1440 ? 14 : res >= 1080 ? 8 : 5;
+    const bitrate = Math.round((mbps * 1e6 * fps) / 30);
     const dur = total();
     const fast = MS.canFastExport();
 
@@ -429,6 +430,7 @@
     $('exportBtn').disabled = true;
     $('progressWrap').hidden = false;
     $('exportNote').textContent = '';
+    MS.setPanelQuality(res);
     const onProgress = (f, text) => {
       $('progressBar').style.width = (f * 100).toFixed(1) + '%';
       $('progressText').textContent = text;
@@ -470,6 +472,7 @@
       onProgress(0, e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + e.message);
       setStatus(e.name === 'AbortError' ? 'Export cancelled' : 'Export failed');
     } finally {
+      MS.setPanelQuality(1080);
       state.exporting = null;
       $('exportBtn').disabled = false;
     }
@@ -513,6 +516,16 @@
   $('playBtn').addEventListener('click', () => (state.playing ? pause() : play()));
   $('tlZoom').addEventListener('input', (e) => timeline.setZoom(+e.target.value));
   $('exportBtn').addEventListener('click', doExport);
+  const resNote = () => {
+    const r = +$('optRes').value;
+    $('exportNote').textContent =
+      r >= 2160
+        ? '4K takes about 3–4× longer than 1080p and makes much bigger files (~35 Mbps). Chrome or Edge recommended.'
+        : r >= 1440
+        ? '2K takes about 2× longer than 1080p.'
+        : MS.canFastExport() ? '' : 'Tip: use Chrome or Edge for fast MP4 export.';
+  };
+  $('optRes').addEventListener('change', resNote);
   $('cancelBtn').addEventListener('click', () => state.exporting && state.exporting.abort());
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {
