@@ -31,7 +31,7 @@
           <input type="file" id="chapterInput" accept="image/*" multiple hidden />
           <input type="file" id="chapterFolderInput" webkitdirectory multiple hidden />
           <strong>Drop chapter images here</strong>
-          <span>or click to choose. Images are joined top to bottom in file-name order (001.jpg, 002.jpg…).</span>
+          <span>or click to choose. Images are joined top to bottom in file-name order (001.jpg, 002.jpg…). For several chapters, choose a folder with one sub-folder per chapter.</span>
         </label>
         <button class="link" id="pickFolder" type="button">Choose a whole folder instead</button>
         <p class="meta" id="chapterMeta"></p>
@@ -62,9 +62,9 @@
       <section class="card">
         <h2><span class="num">3</span> Voiceover</h2>
         <label class="drop small" id="voiceDrop">
-          <input type="file" id="voiceInput" accept="audio/*,video/*" hidden />
+          <input type="file" id="voiceInput" accept="audio/*,video/*" multiple hidden />
           <strong>Upload voiceover</strong>
-          <span>MP3 / WAV / M4A. Panels sync to it automatically.</span>
+          <span>MP3 / WAV / M4A. Panels sync to it automatically. Long narration? Select all parts together (part1, part2…).</span>
         </label>
         <p class="meta" id="voiceMeta"></p>
         <div class="field">
@@ -160,7 +160,7 @@
           <label class="zoom">Timeline zoom <input type="range" id="tlZoom" min="4" max="120" value="24" /></label>
         </div>
         <div class="timeline" id="tlScroll"><canvas id="tlCanvas"></canvas></div>
-        <p class="hint">Drag the white lines on the timeline to move a panel change. Shaded areas are pauses in the voiceover.</p>
+        <p class="hint">Drag the lines between panels on the timeline to move a panel change (they snap to pauses). Shaded areas are pauses in the voiceover.</p>
       </div>
 
       <div class="card">

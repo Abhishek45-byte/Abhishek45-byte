@@ -35,6 +35,18 @@ It is a static website, no install or build step.
   `python3 -m http.server` inside `manhwa-studio/` and open http://localhost:8000.
 - **Online:** enable GitHub Pages for this repository (Settings → Pages → deploy from branch) and open `/manhwa-studio/`.
 
+## Long videos (hours)
+
+The app is built for long recaps:
+
+- **Many chapters at once:** choose one folder that has a sub-folder per chapter (`ch01/`, `ch02/`, …). Images are joined in folder, then file-name order.
+- Full-size images are not kept in memory; only a small copy for analysis. The real image is decoded again only when its panel is on screen.
+- The voiceover is stored as 16-bit mono (about 345 MB per hour). For narration longer than about 1 hour, upload it as **several parts** (select `part1.mp3`, `part2.mp3`… together); they are joined in name order. One very long file can be too big for the browser to decode in one go.
+- Videos bigger than ~250 MB are written straight to disk (Chrome/Edge asks where to save), so the file size is not limited by memory.
+- The panel list shows 120 panels at a time ("Show more" loads the next ones).
+
+Tested: 25 chapter folders (300 images, 800 panels) + a 1-hour voiceover loaded in seconds, all 799 panel changes landed on pauses, and a 1-hour 720p MP4 exported. Export speed depends on the computer: roughly real time for 1080p on a machine without a hardware video encoder, faster with one (most recent laptops/GPUs).
+
 ## Tips
 
 - If two panels get joined, open **Panel detection settings** and lower *Min gap between panels*, or use **Split** on that panel. If one panel gets cut in two, use **Merge ↓**.

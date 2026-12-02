@@ -80,12 +80,14 @@
     try {
       pause();
       setStatus('Loading images…');
-      const strip = await MS.loadStrip(files, (i, n) => setStatus(`Loading images ${i}/${n}…`));
+      const { strip, an } = await MS.loadStrip(files, (i, n) => setStatus(`Loading images ${i}/${n}…`));
+      MS.clearPanelCache();
       state.strip = proj.strip = strip;
-      setStatus('Scanning chapter…');
-      await nextFrame();
-      state.an = MS.buildAnalysis(strip);
-      $('chapterMeta').textContent = `${strip.images.length} image(s) · ${Math.round(strip.W)} × ${Math.round(strip.H)} px strip`;
+      state.an = proj.an = an;
+      const folders = new Set(strip.images.map((im) => im.name.includes('/') ? im.name.slice(0, im.name.lastIndexOf('/')) : ''));
+      $('chapterMeta').textContent =
+        `${strip.images.length} image(s)` + (folders.size > 1 ? ` from ${folders.size} folders` : '') +
+        ` · ${Math.round(strip.W)} × ${Math.round(strip.H)} px strip`;
       $('redetect').disabled = false;
       await detect();
     } catch (e) {
@@ -110,6 +112,7 @@
     const raw = MS.detectPanels(state.strip, state.an, detectOpts());
     MS.clearPanelCache();
     state.panels.length = 0;
+    state.shown = 0;
     for (const r of raw) state.panels.push(makePanel(r));
     MS.autoAssign(state.panels, isPortrait());
     applyTiming();
@@ -128,7 +131,6 @@
   }
   function refreshPanel(p) {
     p.feats = MS.panelFeatures(state.an, p);
-    MS.buildPanelSmalls(state.strip, p);
   }
 
   /* ---------------- timing ---------------- */
@@ -164,11 +166,23 @@
   const optionsHtml = (map, val) =>
     Object.entries(map).map(([k, v]) => `<option value="${k}"${k === val ? ' selected' : ''}>${v}</option>`).join('');
 
-  function renderPanels() {
+  const PAGE = 120;
+  state.shown = PAGE;
+  function renderPanels(keepShown) {
     const wrap = $('panels');
     wrap.innerHTML = '';
+    if (!keepShown) state.shown = Math.max(PAGE, state.shown);
+    state.activeIdx = -1;
     $('panelCount').textContent = state.panels.length ? `(${state.panels.length})` : '';
-    state.panels.forEach((p, i) => {
+    appendCards(0, Math.min(state.panels.length, state.shown));
+  }
+
+  function appendCards(from, to) {
+    const wrap = $('panels');
+    const old = $('moreBtn');
+    if (old) old.remove();
+    state.panels.slice(from, to).forEach((p, k) => {
+      const i = from + k;
       const card = document.createElement('div');
       card.className = 'pcard';
       card.dataset.id = p.id;
@@ -189,7 +203,7 @@
             <button type="button" data-a="del" class="del" title="Remove panel">Delete</button>
           </div>
         </div>`;
-      card.querySelector('.pthumb').prepend(p.thumb);
+      card.querySelector('.pthumb').prepend(MS.makeThumb(state.an, p));
       card.querySelector('.pthumb').addEventListener('click', () => seek(p.start + 0.05, true));
       card.querySelectorAll('select').forEach((sel) =>
         sel.addEventListener('change', () => {
@@ -209,6 +223,16 @@
       );
       wrap.appendChild(card);
     });
+    state.shown = to;
+    if (to < state.panels.length) {
+      const more = document.createElement('button');
+      more.id = 'moreBtn';
+      more.type = 'button';
+      more.className = 'btn more';
+      more.textContent = `Show ${Math.min(PAGE, state.panels.length - to)} more (${state.panels.length - to} left)`;
+      more.addEventListener('click', () => appendCards(to, Math.min(state.panels.length, to + PAGE)));
+      wrap.appendChild(more);
+    }
     updateCardTimes();
   }
 
@@ -216,7 +240,7 @@
     const cards = $('panels').children;
     state.panels.forEach((p, i) => {
       const c = cards[i];
-      if (c) c.querySelector('.ptime').textContent = `${fmt(p.start)} · ${p.dur.toFixed(1)}s`;
+      if (c && c.classList.contains('pcard')) c.querySelector('.ptime').textContent = `${fmt(p.start)} · ${p.dur.toFixed(1)}s`;
     });
   }
 
@@ -247,24 +271,34 @@
   }
 
   /* ---------------- voice & music ---------------- */
+  function voiceMeta() {
+    const V = state.voice;
+    const name = V.parts.length > 1 ? `${V.parts.length} parts` : V.parts[0].name;
+    $('voiceMeta').textContent = `${name} · ${fmt(V.duration)} · ${state.pa.pauses.length} pauses found`;
+  }
+
   async function loadVoice(files) {
-    const f = files[0];
     try {
+      pause();
       setStatus('Decoding voiceover…');
-      state.voice = await MS.decodeAudio(f);
-      state.va = MS.analyzeVoice(state.voice);
+      if (state.voice) state.voice.parts.forEach((p) => URL.revokeObjectURL(p.url));
+      state.voice = null;
+      const V = await MS.decodeVoiceFiles(files, (i, n, name) =>
+        setStatus(n > 1 ? `Decoding voiceover part ${i + 1}/${n}: ${name}…` : 'Decoding voiceover…')
+      );
+      V.parts.forEach((p) => (p.url = URL.createObjectURL(p.file)));
+      state.voice = V;
+      state.vPart = -1;
+      state.va = MS.analyzeVoice(V);
       state.pa = MS.findPauses(state.va, +$('optPauseSens').value / 100);
-      if (state.voiceUrl) URL.revokeObjectURL(state.voiceUrl);
-      state.voiceUrl = URL.createObjectURL(f);
-      voiceEl.src = state.voiceUrl;
-      $('voiceMeta').textContent = `${f.name} · ${fmt(state.voice.duration)} · ${state.pa.pauses.length} pauses found`;
+      voiceMeta();
       $('resync').disabled = false;
       applyTiming();
       setStatus(state.panels.length ? `Synced ${state.panels.length} panels to voiceover` : 'Voiceover loaded — now upload the chapter');
       markSteps();
     } catch (e) {
       console.error(e);
-      setStatus('Could not read that audio file');
+      setStatus(e.message || 'Could not read that audio file');
     }
   }
 
@@ -272,7 +306,7 @@
     const f = files[0];
     try {
       setStatus('Decoding music…');
-      state.music = await MS.decodeAudio(f);
+      state.music = await MS.decodeMusic(f);
       if (state.musicUrl) URL.revokeObjectURL(state.musicUrl);
       state.musicUrl = URL.createObjectURL(f);
       musicEl.src = state.musicUrl;
@@ -288,7 +322,7 @@
   function resync() {
     if (!state.va) return;
     state.pa = MS.findPauses(state.va, +$('optPauseSens').value / 100);
-    $('voiceMeta').textContent = `${state.voiceName || 'Voiceover'} · ${fmt(state.voice.duration)} · ${state.pa.pauses.length} pauses found`;
+    voiceMeta();
     applyTiming();
     setStatus('Re-synced to voiceover');
   }
@@ -323,7 +357,7 @@
       if (state.activeIdx !== i) {
         const cards = $('panels').children;
         if (cards[state.activeIdx]) cards[state.activeIdx].classList.remove('active');
-        if (cards[i]) cards[i].classList.add('active');
+        if (cards[i] && cards[i].classList.contains('pcard')) cards[i].classList.add('active');
         state.activeIdx = i;
       }
     }
@@ -344,12 +378,21 @@
 
   const clock = { start: 0, t0: 0 };
   function syncAudioEls(force) {
-    if (state.voice) {
-      const want = state.time;
-      if (want < state.voice.duration) {
-        if (force || Math.abs(voiceEl.currentTime - want) > 0.25) voiceEl.currentTime = want;
+    const V = state.voice;
+    if (V) {
+      const t = state.time;
+      const pi = V.parts.findIndex((p) => t >= p.offset && t < p.offset + p.duration);
+      if (pi < 0) {
+        if (!voiceEl.paused) voiceEl.pause();
+      } else {
+        const want = t - V.parts[pi].offset;
+        if (state.vPart !== pi) {
+          state.vPart = pi;
+          voiceEl.src = V.parts[pi].url;
+          voiceEl.currentTime = want;
+        } else if (force || Math.abs(voiceEl.currentTime - want) > 0.25) voiceEl.currentTime = want;
         if (voiceEl.paused) voiceEl.play().catch(() => {});
-      } else if (!voiceEl.paused) voiceEl.pause();
+      }
     }
     if (state.music) {
       if (force) musicEl.currentTime = state.time % state.music.duration;
@@ -372,6 +415,8 @@
       state.time = clock.t0 + (performance.now() - clock.start) / 1000;
       if (state.time >= total()) { pause(); state.time = total(); }
       syncAudioEls(false);
+      const nx = state.panels[MS.findPanelIndex(state.panels, state.time) + 1];
+      if (nx) MS.preparePanel(state.strip, nx).catch(() => {});
       timeline.setTime(state.time, true);
       updateTimeLabel();
       drawPreview();
@@ -386,6 +431,10 @@
     musicEl.pause();
     $('playIcon').setAttribute('d', 'M8 5v14l11-7z');
   }
+
+  MS.onPanelReady = () => {
+    if (!state.playing && !state.exporting) drawPreview();
+  };
 
   const timeline = new MS.Timeline($('tlScroll'), $('tlCanvas'), {
     onSeek: (t) => seek(t),
@@ -412,9 +461,10 @@
     const dur = total();
     const fast = MS.canFastExport();
 
+    const estBytes = ((bitrate + 160000) * dur) / 8;
     let fileHandle = null;
-    if (fast && window.showSaveFilePicker && dur > 300) {
-      // long videos: stream straight to disk instead of holding everything in memory
+    if (fast && window.showSaveFilePicker && estBytes > 250e6) {
+      // big videos: stream straight to disk instead of holding everything in memory
       try {
         fileHandle = await window.showSaveFilePicker({
           suggestedName: 'manhwa-explainer.mp4',
@@ -445,7 +495,7 @@
     const t0 = performance.now();
     try {
       let blob, ext;
-      const opts = { proj, W, H, fps, bitrate, audio, total: dur, onProgress, signal: ctrl.signal, fileHandle };
+      const opts = { proj, W, H, fps, bitrate, audio, total: dur, onProgress, signal: ctrl.signal, fileHandle, estBytes };
       if (fast) {
         blob = await MS.exportMp4(opts);
         ext = 'mp4';
@@ -482,7 +532,7 @@
   setupDrop('chapterDrop', 'chapterInput', loadChapter);
   $('pickFolder').addEventListener('click', () => $('chapterFolderInput').click());
   $('chapterFolderInput').addEventListener('change', (e) => e.target.files.length && loadChapter(e.target.files));
-  setupDrop('voiceDrop', 'voiceInput', (files) => { state.voiceName = files[0].name; loadVoice(files); });
+  setupDrop('voiceDrop', 'voiceInput', loadVoice);
   setupDrop('musicDrop', 'musicInput', loadMusic);
 
   bindRange('optTol', (v) => v);

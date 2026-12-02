@@ -42,6 +42,54 @@
     return null;
   }
 
+  /**
+   * Collects the MP4 as Blob pieces instead of one big ArrayBuffer, so long
+   * videos can be built without a save dialog (browsers keep big Blobs on disk).
+   */
+  function makeBlobTarget() {
+    let segs = []; // sorted, non-overlapping {pos, len, blob}
+    let end = 0;
+    const target = new Mp4Muxer.StreamTarget({
+      chunked: true,
+      chunkSize: 8 * 2 ** 20,
+      onData: (data, pos) => {
+        const blob = new Blob([data]);
+        const a = pos, b = pos + data.byteLength;
+        if (a >= end) {
+          if (a > end) segs.push({ pos: end, len: a - end, blob: new Blob([new Uint8Array(a - end)]) });
+          segs.push({ pos: a, len: b - a, blob });
+          end = b;
+          return;
+        }
+        // overwrite of earlier bytes (header patch)
+        const out = [];
+        for (const sg of segs) {
+          const s0 = sg.pos, s1 = sg.pos + sg.len;
+          if (s1 <= a || s0 >= b) { out.push(sg); continue; }
+          if (s0 < a) out.push({ pos: s0, len: a - s0, blob: sg.blob.slice(0, a - s0) });
+          if (s1 > b) out.push({ pos: b, len: s1 - b, blob: sg.blob.slice(b - s0) });
+        }
+        out.push({ pos: a, len: b - a, blob });
+        out.sort((x, y) => x.pos - y.pos);
+        segs = out;
+        if (b > end) end = b;
+      },
+    });
+    return { target, toBlob: () => new Blob(segs.map((x) => x.blob), { type: 'video/mp4' }) };
+  }
+
+  /** Make sure the panels needed around time t are decoded before drawing. */
+  async function prepareAround(proj, t, state) {
+    const P = proj.panels;
+    const idx = MS.findPanelIndex(P, t);
+    if (idx !== state.idx) {
+      state.idx = idx;
+      await MS.preparePanel(proj.strip, P[idx]);
+      if (P[idx + 1]) MS.preparePanel(proj.strip, P[idx + 1]).catch(() => {}); // prefetch
+    }
+    if (idx > 0 && t - P[idx].start < 0.6) await MS.preparePanel(proj.strip, P[idx - 1]);
+  }
+
   MS.canFastExport = () => typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
 
   /**
@@ -56,10 +104,14 @@
     const hasAudio = !!(audio && (audio.voice || audio.music));
     const ac = hasAudio && typeof AudioEncoder !== 'undefined' ? await pickAudioCodec() : null;
 
-    let stream = null, target;
+    // where the file goes: straight to disk (save dialog), Blob pieces (long videos), or memory (short)
+    let stream = null, target, blobTarget = null;
     if (opts.fileHandle) {
       stream = await opts.fileHandle.createWritable();
       target = new Mp4Muxer.FileSystemWritableFileStreamTarget(stream);
+    } else if (opts.estBytes > 250e6) {
+      blobTarget = makeBlobTarget();
+      target = blobTarget.target;
     } else {
       target = new Mp4Muxer.ArrayBufferTarget();
     }
@@ -67,7 +119,7 @@
       target,
       video: { codec: vc.mux, width: W, height: H, frameRate: fps },
       audio: ac ? { codec: ac.mux, numberOfChannels: 2, sampleRate: MS.SAMPLE_RATE } : undefined,
-      fastStart: stream ? false : 'in-memory',
+      fastStart: stream || blobTarget ? false : 'in-memory',
       firstTimestampBehavior: 'offset',
     });
 
@@ -117,9 +169,15 @@
     venc.configure(vc.cfg);
     const frames = Math.ceil(total * fps);
     const t0 = performance.now();
+    const prep = { idx: -1 };
     for (let i = 0; i < frames; i++) {
-      if (signal && signal.aborted) { try { venc.close(); } catch (e) {} throw new DOMException('Cancelled', 'AbortError'); }
+      if (signal && signal.aborted) {
+        try { venc.close(); } catch (e) {}
+        if (stream) await stream.abort().catch(() => {});
+        throw new DOMException('Cancelled', 'AbortError');
+      }
       if (encError) throw encError;
+      await prepareAround(proj, i / fps, prep);
       MS.renderFrame(ctx, W, H, i / fps, proj);
       const vf = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) });
       venc.encode(vf, { keyFrame: i % (fps * 2) === 0 });
@@ -128,7 +186,8 @@
       if (i % 10 === 0) {
         const el = (performance.now() - t0) / 1000;
         const eta = (el / (i + 1)) * (frames - i - 1);
-        onProgress && onProgress((i + 1) / frames, `Frame ${i + 1}/${frames} · ~${Math.ceil(eta)}s left`);
+        const left = eta >= 3600 ? `${Math.floor(eta / 3600)}h ${Math.ceil((eta % 3600) / 60)}m` : eta >= 60 ? `${Math.ceil(eta / 60)} min` : `${Math.ceil(eta)}s`;
+        onProgress && onProgress((i + 1) / frames, `Frame ${i + 1}/${frames} · ~${left} left`);
         await tick();
       }
     }
@@ -140,6 +199,7 @@
       await stream.close();
       return null;
     }
+    if (blobTarget) return blobTarget.toBlob();
     return new Blob([target.buffer], { type: 'video/mp4' });
   };
 
@@ -158,7 +218,7 @@
       const len = Math.ceil(total * MS.SAMPLE_RATE);
       const buf = actx.createBuffer(2, len, MS.SAMPLE_RATE);
       const L = buf.getChannelData(0), R = buf.getChannelData(1);
-      MS.mixAudio({ ...audio, totalSec: total }, (l, r, off) => { L.set(l, off); R.set(r, off); });
+      for (const [l, r, off] of MS.mixChunks({ ...audio, totalSec: total })) { L.set(l, off); R.set(r, off); }
       const dest = actx.createMediaStreamDestination();
       src = actx.createBufferSource();
       src.buffer = buf;
@@ -172,13 +232,21 @@
     const parts = [];
     rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
     const done = new Promise((r) => (rec.onstop = r));
+    await MS.preparePanel(proj.strip, proj.panels[0]);
     rec.start(1000);
     const start = performance.now();
+    let lastIdx = -1;
     if (src) src.start();
     await new Promise((resolve) => {
       const loop = () => {
         const t = (performance.now() - start) / 1000;
         if (t >= total || (signal && signal.aborted)) return resolve();
+        const idx = MS.findPanelIndex(proj.panels, t);
+        if (idx !== lastIdx) {
+          lastIdx = idx;
+          const nx = proj.panels[idx + 1];
+          if (nx) MS.preparePanel(proj.strip, nx).catch(() => {});
+        }
         MS.renderFrame(ctx, W, H, t, proj);
         onProgress && onProgress(t / total, `Recording in real time · ${Math.ceil(total - t)}s left`);
         requestAnimationFrame(loop);

@@ -2,47 +2,103 @@
  * audio.js — decodes the voiceover, finds the pauses between sentences, and
  * places every panel change on a pause so each panel stays up while its part
  * of the narration plays. Also mixes background music with ducking.
+ *
+ * Memory: the voiceover is kept as 16-bit mono (≈345 MB per hour) and may be
+ * uploaded in several parts, which are joined in file-name order.
  */
 (function () {
   const MS = (window.MS = window.MS || {});
   MS.SAMPLE_RATE = 48000;
+  const FRAME = 0.01; // 10 ms analysis frames
+  MS.FRAME = FRAME;
 
   let decodeCtx = null;
-  MS.decodeAudio = async function (file) {
+  async function decodeFile(file) {
     if (!decodeCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       decodeCtx = new AC({ sampleRate: MS.SAMPLE_RATE });
     }
-    const buf = await file.arrayBuffer();
-    return await decodeCtx.decodeAudioData(buf);
+    let buf = await file.arrayBuffer();
+    try {
+      return await decodeCtx.decodeAudioData(buf);
+    } catch (e) {
+      const big = buf.byteLength > 150e6;
+      throw new Error(
+        big
+          ? `Could not decode ${file.name} (file too large for the browser). Split it into parts of up to ~1 hour and upload them together.`
+          : `Could not decode ${file.name}.`
+      );
+    } finally {
+      buf = null;
+    }
+  }
+
+  const toI16 = (v) => (v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767));
+
+  const naturalCompare = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+
+  /**
+   * Decode one or more voiceover files into a single mono 16-bit track.
+   * Returns { data: Int16Array, sampleRate, length, duration, parts: [{name, file, offset, duration}] }
+   */
+  MS.decodeVoiceFiles = async function (fileList, onProgress) {
+    const files = [...fileList].sort(naturalCompare);
+    const chunks = [];
+    const parts = [];
+    let length = 0;
+    for (let i = 0; i < files.length; i++) {
+      if (onProgress) onProgress(i, files.length, files[i].name);
+      const ab = await decodeFile(files[i]);
+      const n = ab.length, ch = ab.numberOfChannels;
+      const out = new Int16Array(n);
+      const c0 = ab.getChannelData(0);
+      const c1 = ch > 1 ? ab.getChannelData(1) : null;
+      if (c1) for (let k = 0; k < n; k++) out[k] = toI16((c0[k] + c1[k]) * 0.5);
+      else for (let k = 0; k < n; k++) out[k] = toI16(c0[k]);
+      parts.push({ name: files[i].name, file: files[i], offset: length / MS.SAMPLE_RATE, duration: n / MS.SAMPLE_RATE });
+      chunks.push(out);
+      length += n;
+    }
+    let data;
+    if (chunks.length === 1) data = chunks[0];
+    else {
+      data = new Int16Array(length);
+      let off = 0;
+      for (let i = 0; i < chunks.length; i++) { data.set(chunks[i], off); off += chunks[i].length; chunks[i] = null; }
+    }
+    return { data, sampleRate: MS.SAMPLE_RATE, length, duration: length / MS.SAMPLE_RATE, parts };
   };
 
-  const FRAME = 0.01; // 10 ms analysis frames
+  /** Background music as 16-bit stereo. */
+  MS.decodeMusic = async function (file) {
+    const ab = await decodeFile(file);
+    const n = ab.length;
+    const c0 = ab.getChannelData(0), c1 = ab.numberOfChannels > 1 ? ab.getChannelData(1) : c0;
+    const L = new Int16Array(n), R = new Int16Array(n);
+    for (let k = 0; k < n; k++) { L[k] = toI16(c0[k]); R[k] = toI16(c1[k]); }
+    return { L, R, length: n, duration: n / MS.SAMPLE_RATE };
+  };
 
   /** RMS energy (dB) per 10 ms frame, plus peaks for the waveform. */
-  MS.analyzeVoice = function (buffer) {
-    const sr = buffer.sampleRate;
-    const hop = Math.round(sr * FRAME);
-    const frames = Math.ceil(buffer.length / hop);
-    const chans = [];
-    for (let c = 0; c < buffer.numberOfChannels; c++) chans.push(buffer.getChannelData(c));
+  MS.analyzeVoice = function (voice) {
+    const hop = Math.round(voice.sampleRate * FRAME);
+    const d = voice.data;
+    const frames = Math.ceil(voice.length / hop);
     const db = new Float32Array(frames);
     const peak = new Float32Array(frames);
     for (let f = 0; f < frames; f++) {
-      const a = f * hop, b = Math.min(buffer.length, a + hop);
+      const a = f * hop, b = Math.min(voice.length, a + hop);
       let sum = 0, pk = 0;
       for (let i = a; i < b; i++) {
-        let v = 0;
-        for (const ch of chans) v += ch[i];
-        v /= chans.length;
+        const v = d[i] / 32768;
         sum += v * v;
-        const av = Math.abs(v);
+        const av = v < 0 ? -v : v;
         if (av > pk) pk = av;
       }
       db[f] = 10 * Math.log10(sum / Math.max(1, b - a) + 1e-10);
       peak[f] = pk;
     }
-    return { db, peak, frames, duration: buffer.duration };
+    return { db, peak, frames, duration: voice.duration };
   };
 
   const pct = (arr, q) => {
@@ -101,7 +157,8 @@
    * Choose N-1 cut times for N panels so that
    *  - each panel's share of time follows its weight, and
    *  - cuts land on pauses (longer pause = better).
-   * Dynamic programming over candidate cut points.
+   * Banded dynamic programming over candidate cut points: each cut only looks
+   * at candidates near its target, so memory stays small even for hours.
    * opts.pausePriority 0..1, opts.minDur seconds, opts.endPad seconds.
    * Returns durations array.
    */
@@ -126,50 +183,66 @@
     // targets from cumulative weights over the speech region
     const s0 = Math.min(pa.speechStart, total * 0.2), s1 = Math.max(pa.speechEnd, total * 0.8);
     const wsum = weights.reduce((a, b) => a + b, 0);
-    const targets = [];
+    const targets = new Float64Array(N - 1);
     let acc = 0;
     for (let k = 0; k < N - 1; k++) {
       acc += weights[k];
-      targets.push(s0 + (s1 - s0) * (acc / wsum));
+      targets[k] = s0 + (s1 - s0) * (acc / wsum);
+    }
+
+    // candidate window [lo, hi) for each cut
+    const band = Math.max(avg * 5, 12);
+    const lo = new Int32Array(N - 1), hi = new Int32Array(N - 1);
+    for (let k = 0, a = 0, b = 0; k < N - 1; k++) {
+      while (a < C && cands[a].t < targets[k] - band) a++;
+      if (b < a) b = a;
+      while (b < C && cands[b].t <= targets[k] + band) b++;
+      lo[k] = a; hi[k] = b;
     }
 
     const INF = 1e18;
-    let dp = new Float64Array(C).fill(INF);
-    const back = new Int32Array((N - 1) * C).fill(-1);
     const cost = (k, j) => {
       const d = (cands[j].t - targets[k]) / avg;
       return d * d + lambda * (1 - cands[j].score);
     };
-    for (let j = 0; j < C; j++) if (cands[j].t >= minDur) dp[j] = cost(0, j);
+    const backs = new Array(N - 1);
+    let dp = new Float64Array(hi[0] - lo[0]);
+    for (let j = lo[0]; j < hi[0]; j++) dp[j - lo[0]] = cands[j].t >= minDur ? cost(0, j) : INF;
     for (let k = 1; k < N - 1; k++) {
-      const nd = new Float64Array(C).fill(INF);
-      let ptr = 0, bestV = INF, bestJ = -1;
-      for (let j = 0; j < C; j++) {
-        while (ptr < j && cands[ptr].t <= cands[j].t - minDur) {
-          if (dp[ptr] < bestV) { bestV = dp[ptr]; bestJ = ptr; }
+      const nd = new Float64Array(hi[k] - lo[k]).fill(INF);
+      const bk = new Int32Array(hi[k] - lo[k]).fill(-1);
+      let ptr = lo[k - 1], bestV = INF, bestJ = -1;
+      for (let j = lo[k]; j < hi[k]; j++) {
+        while (ptr < hi[k - 1] && cands[ptr].t <= cands[j].t - minDur) {
+          const v = dp[ptr - lo[k - 1]];
+          if (v < bestV) { bestV = v; bestJ = ptr; }
           ptr++;
         }
-        if (bestJ >= 0) {
-          nd[j] = bestV + cost(k, j);
-          back[k * C + j] = bestJ;
+        if (bestJ >= 0 && bestV < INF) {
+          nd[j - lo[k]] = bestV + cost(k, j);
+          bk[j - lo[k]] = bestJ;
         }
       }
+      backs[k] = bk;
       dp = nd;
     }
+    const K = N - 2;
     let bestJ = -1, bestV = INF;
-    for (let j = 0; j < C; j++)
-      if (dp[j] < bestV && end - cands[j].t >= minDur) { bestV = dp[j]; bestJ = j; }
+    for (let j = lo[K]; j < hi[K]; j++) {
+      const v = dp[j - lo[K]];
+      if (v < bestV && end - cands[j].t >= minDur) { bestV = v; bestJ = j; }
+    }
 
     let cuts;
     if (bestJ < 0) {
       // not enough room: plain proportional split
-      cuts = targets.map((t, k) => (t * end) / Math.max(end, s1));
+      cuts = Array.from(targets, (t) => (t * end) / Math.max(end, s1));
     } else {
       cuts = new Array(N - 1);
       let j = bestJ;
-      for (let k = N - 2; k >= 0; k--) {
+      for (let k = K; k >= 0; k--) {
         cuts[k] = cands[j].t;
-        j = back[k * C + j];
+        if (k > 0) j = backs[k][j - lo[k]];
       }
     }
     const durs = [];
@@ -201,40 +274,29 @@
     }
     return env;
   };
-  MS.FRAME = FRAME;
 
-  /**
-   * Mix voice + looping music into stereo Float32 chunks.
-   * Calls onChunk(left, right, offsetSamples). Memory-friendly for long videos.
-   */
-  MS.mixAudio = function (opts, onChunk) {
-    for (const [L, R, off] of MS.mixChunks(opts)) onChunk(L, R, off);
-  };
-
-  /** Generator version: yields [left, right, offsetSamples]. */
+  /** Generator: yields [left, right, offsetSamples] of the voice + ducked music mix. */
   MS.mixChunks = function* ({ voice, music, envelope, totalSec, chunk = 48000 }) {
     const sr = MS.SAMPLE_RATE;
     const total = Math.ceil(totalSec * sr);
-    const vL = voice ? voice.getChannelData(0) : null;
-    const vR = voice ? voice.getChannelData(voice.numberOfChannels > 1 ? 1 : 0) : null;
-    const mL = music ? music.getChannelData(0) : null;
-    const mR = music ? music.getChannelData(music.numberOfChannels > 1 ? 1 : 0) : null;
+    const V = voice ? voice.data : null;
     const hop = Math.round(sr * FRAME);
+    const k = 1 / 32768;
     for (let off = 0; off < total; off += chunk) {
       const n = Math.min(chunk, total - off);
       const L = new Float32Array(n), R = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         const s = off + i;
         let l = 0, r = 0;
-        if (vL && s < vL.length) { l += vL[s]; r += vR[s]; }
-        if (mL) {
-          const ms = s % mL.length;
-          const f = Math.floor(s / hop);
-          const g = envelope ? envelope[Math.min(envelope.length - 1, f)] : 0.3;
-          l += mL[ms] * g; r += mR[ms] * g;
+        if (V && s < V.length) l = r = V[s] * k;
+        if (music) {
+          const ms = s % music.length;
+          const g = envelope ? envelope[Math.min(envelope.length - 1, Math.floor(s / hop))] : 0.3;
+          l += music.L[ms] * k * g;
+          r += music.R[ms] * k * g;
         }
-        L[i] = Math.max(-1, Math.min(1, l));
-        R[i] = Math.max(-1, Math.min(1, r));
+        L[i] = l > 1 ? 1 : l < -1 ? -1 : l;
+        R[i] = r > 1 ? 1 : r < -1 ? -1 : r;
       }
       yield [L, R, off];
     }

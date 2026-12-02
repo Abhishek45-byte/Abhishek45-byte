@@ -175,6 +175,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 }
 .pbtns button:hover { border-color: var(--accent); }
 .pbtns button.del:hover { border-color: var(--danger); color: var(--danger); }
+.btn.more { grid-column: 1 / -1; margin: 0; }
 .auto-tag { color: var(--accent); font-weight: 600; }
 
 @media (max-width: 900px) {

@@ -132,14 +132,15 @@
   /** One panel's full scene (background, panel, filter) at local time lt. */
   function drawScene(ctx, W, H, proj, p, lt, alpha) {
     if (alpha <= 0) return;
-    const img = MS.getPanelCanvas(proj.strip, p);
+    const entry = MS.getPanelEntry(proj.strip, p) || MS.getLowResEntry(proj.an, p);
+    const img = entry.canvas;
     const st = proj.style;
     ctx.save();
     ctx.globalAlpha = alpha;
 
     // background
-    if (st.background === 'blur' && p.bg) {
-      drawCover(ctx, p.bg, W, H);
+    if (st.background === 'blur') {
+      drawCover(ctx, entry.bg, W, H);
       ctx.fillStyle = `rgba(0,0,0,${st.bgDim})`;
       ctx.fillRect(0, 0, W, H);
     } else {
@@ -184,11 +185,12 @@
         vignette(ctx, W, H, 0.6, '0,8,30');
         break;
       case 'glow':
-        if (p.glow) {
+        {
+          const glow = MS.getGlow(entry);
           ctx.globalCompositeOperation = 'screen';
           ctx.globalAlpha = alpha * (0.22 + 0.18 * pulse);
           const g = 1.04;
-          ctx.drawImage(p.glow, r.x - (r.w * (g - 1)) / 2, r.y - (r.h * (g - 1)) / 2, r.w * g, r.h * g);
+          ctx.drawImage(glow, r.x - (r.w * (g - 1)) / 2, r.y - (r.h * (g - 1)) / 2, r.w * g, r.h * g);
           ctx.globalAlpha = alpha;
           ctx.globalCompositeOperation = 'source-over';
         }
