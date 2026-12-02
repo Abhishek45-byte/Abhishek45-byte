@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Manhwa Studio</title>
+  <meta name="description" content="Turn a whole manhwa/webtoon chapter into a long explainer video: automatic panel cropping, automatic effects, and voiceover sync." />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm1 2v6h14V5H5Zm0 8v6h6v-6H5Zm8 0v6h6v-6h-6Z"/></svg>
+      <span>Manhwa Studio</span>
+    </div>
+    <ol class="steps" id="steps">
+      <li data-step="1">Chapter</li>
+      <li data-step="2">Panels</li>
+      <li data-step="3">Voiceover</li>
+      <li data-step="4">Export</li>
+    </ol>
+    <span class="status" id="status">Ready</span>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT: controls -->
+    <aside class="side">
+      <section class="card">
+        <h2><span class="num">1</span> Upload chapter</h2>
+        <label class="drop" id="chapterDrop">
+          <input type="file" id="chapterInput" accept="image/*" multiple hidden />
+          <input type="file" id="chapterFolderInput" webkitdirectory multiple hidden />
+          <strong>Drop chapter images here</strong>
+          <span>or click to choose. Images are joined top to bottom in file-name order (001.jpg, 002.jpg…).</span>
+        </label>
+        <button class="link" id="pickFolder" type="button">Choose a whole folder instead</button>
+        <p class="meta" id="chapterMeta"></p>
+
+        <details class="adv">
+          <summary>Panel detection settings</summary>
+          <div class="field">
+            <label for="optTol">Gutter tolerance <output id="optTolOut"></output></label>
+            <input type="range" id="optTol" min="4" max="40" value="14" />
+            <small>Raise it if JPEG noise stops gutters being found.</small>
+          </div>
+          <div class="field">
+            <label for="optGap">Min gap between panels <output id="optGapOut"></output></label>
+            <input type="range" id="optGap" min="0.3" max="6" step="0.1" value="1.2" />
+          </div>
+          <div class="field">
+            <label for="optMin">Min panel height <output id="optMinOut"></output></label>
+            <input type="range" id="optMin" min="2" max="40" value="8" />
+          </div>
+          <div class="field">
+            <label for="optMax">Split panels taller than <output id="optMaxOut"></output></label>
+            <input type="range" id="optMax" min="1.5" max="8" step="0.1" value="3.2" />
+          </div>
+          <button class="btn" id="redetect" type="button" disabled>Re-detect panels</button>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">3</span> Voiceover</h2>
+        <label class="drop small" id="voiceDrop">
+          <input type="file" id="voiceInput" accept="audio/*,video/*" hidden />
+          <strong>Upload voiceover</strong>
+          <span>MP3 / WAV / M4A. Panels sync to it automatically.</span>
+        </label>
+        <p class="meta" id="voiceMeta"></p>
+        <div class="field">
+          <label for="optPauseSens">Pause detection <output id="optPauseSensOut"></output></label>
+          <input type="range" id="optPauseSens" min="0" max="100" value="50" />
+        </div>
+        <div class="field">
+          <label for="optPausePri">Change panels only on pauses <output id="optPausePriOut"></output></label>
+          <input type="range" id="optPausePri" min="0" max="100" value="60" />
+        </div>
+        <button class="btn" id="resync" type="button" disabled>Re-sync to voice</button>
+        <div class="field">
+          <label for="optBase">Seconds per panel (no voiceover) <output id="optBaseOut"></output></label>
+          <input type="range" id="optBase" min="1" max="10" step="0.5" value="3.5" />
+        </div>
+        <hr />
+        <label class="drop small" id="musicDrop">
+          <input type="file" id="musicInput" accept="audio/*" hidden />
+          <strong>Background music (optional)</strong>
+          <span>Loops, and gets quieter while the narrator speaks.</span>
+        </label>
+        <p class="meta" id="musicMeta"></p>
+        <div class="field">
+          <label for="optMusicVol">Music volume <output id="optMusicVolOut"></output></label>
+          <input type="range" id="optMusicVol" min="0" max="100" value="25" />
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="num">4</span> Video &amp; export</h2>
+        <div class="row2">
+          <div class="field">
+            <label for="optFormat">Format</label>
+            <select id="optFormat">
+              <option value="landscape">16:9 YouTube</option>
+              <option value="portrait">9:16 Shorts / Reels</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="optRes">Quality</label>
+            <select id="optRes">
+              <option value="1080">1080p</option>
+              <option value="720">720p</option>
+              <option value="1440">1440p</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="optFps">Frame rate</label>
+            <select id="optFps">
+              <option value="30">30 fps</option>
+              <option value="24">24 fps</option>
+              <option value="60">60 fps</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="optBg">Background</label>
+            <select id="optBg">
+              <option value="blur">Blurred panel</option>
+              <option value="black">Black</option>
+              <option value="white">White</option>
+            </select>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="optShadow" checked /> Panel shadow</label>
+        <label class="check"><input type="checkbox" id="optVignette" checked /> Soft vignette</label>
+        <div class="field">
+          <label for="optWatermark">Channel name / watermark</label>
+          <input type="text" id="optWatermark" placeholder="@yourchannel" maxlength="40" />
+        </div>
+        <button class="btn primary" id="exportBtn" type="button" disabled>Export video</button>
+        <div class="progress" id="progressWrap" hidden>
+          <div class="bar"><div id="progressBar"></div></div>
+          <div class="progress-row"><span id="progressText"></span><button class="link" id="cancelBtn" type="button">Cancel</button></div>
+        </div>
+        <p class="meta" id="exportNote"></p>
+      </section>
+    </aside>
+
+    <!-- RIGHT: preview + panels -->
+    <section class="work">
+      <div class="card preview-card">
+        <div class="preview-wrap" id="previewWrap">
+          <canvas id="preview" width="960" height="540"></canvas>
+          <div class="empty" id="previewEmpty">Upload a chapter to start.</div>
+        </div>
+        <div class="transport">
+          <button class="btn icon" id="playBtn" type="button" disabled aria-label="Play">
+            <svg viewBox="0 0 24 24" width="18" height="18"><path id="playIcon" fill="currentColor" d="M8 5v14l11-7z"/></svg>
+          </button>
+          <span class="time" id="timeLabel">0:00 / 0:00</span>
+          <span class="nowpanel" id="nowPanel"></span>
+          <label class="zoom">Timeline zoom <input type="range" id="tlZoom" min="4" max="120" value="24" /></label>
+        </div>
+        <div class="timeline" id="tlScroll"><canvas id="tlCanvas"></canvas></div>
+        <p class="hint">Drag the white lines on the timeline to move a panel change. Shaded areas are pauses in the voiceover.</p>
+      </div>
+
+      <div class="card">
+        <div class="panels-head">
+          <h2><span class="num">2</span> Panels <span class="count" id="panelCount"></span></h2>
+          <div class="panels-actions">
+            <button class="btn" id="reauto" type="button" disabled>Re-apply auto effects</button>
+          </div>
+        </div>
+        <div class="panels" id="panels"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="vendor/mp4-muxer.js"></script>
+  <script src="js/strip.js"></script>
+  <script src="js/analyze.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/timeline.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
