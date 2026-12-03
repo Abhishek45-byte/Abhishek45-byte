@@ -27,6 +27,16 @@ Nothing is uploaded to a server: images, voiceover and the finished video stay o
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
 
+## Your own script
+
+AI studio → **📝 Use my own script**: paste the script or upload a `.txt` file, then press **Use my script**. The text is matched to panels in one of three ways:
+
+- **By line numbers:** lines such as `1. …`, `2) …`, `[3] …`, `#4 …` or `Panel 5: …` go to that panel. A line without a number is joined to the line above it.
+- **One paragraph or line per panel:** used when the number of paragraphs or lines is about the same as the number of panels.
+- **Plain text:** split into sentences and spread over the panels in order. Busy and tall panels get a little more.
+
+After that, make the AI voiceover or record your own voice. **✨ Auto-make** keeps your script and only adds the voice and the YouTube text. **Write script** asks before it replaces your script.
+
 ## Free AI with Puter (default mode)
 
 The AI studio starts in **Free AI with Puter** mode. It uses [Puter.js](https://developer.puter.com), so you don't need any API key:

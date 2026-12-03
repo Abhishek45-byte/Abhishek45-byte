@@ -240,3 +240,7 @@ body:not(.mode-puter) .puter-only, body.mode-free .auto-only { display: none !im
 @media (max-width: 800px) { .rec-main { grid-template-columns: 1fr; } .rec-text { font-size: 19px; } }
 
 .link-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+#myScriptBox textarea { margin-top: 8px; }
+#myScriptBox .btn-row select { flex: 1; margin-top: 12px; }
+.file-btn { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }

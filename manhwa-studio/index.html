@@ -160,6 +160,22 @@
           <button class="btn" id="aiScript" type="button" disabled>Write script</button>
           <button class="btn" id="aiVoice" type="button" disabled>Make AI voiceover</button>
         </div>
+        <details class="adv" id="myScriptBox">
+          <summary>📝 Use my own script</summary>
+          <p class="hint-top">Paste your script or upload a .txt file. Number your lines (1. … 2. … or Panel 1: …) to put each line on that panel, write one paragraph per panel, or paste plain text and it is spread over the panels in order.</p>
+          <textarea id="myScript" rows="6" placeholder="1. Shuruaat mein hero ek normal ladka tha…&#10;2. Lekin ek raat sab badal gaya…"></textarea>
+          <div class="btn-row">
+            <select id="myScriptMode" aria-label="How to match the script to panels">
+              <option value="auto">Match automatically</option>
+              <option value="numbered">By line numbers</option>
+              <option value="lines">One line / paragraph per panel</option>
+              <option value="split">Spread over all panels</option>
+            </select>
+            <label class="btn file-btn">Upload .txt<input type="file" id="myScriptFile" accept=".txt,.md,text/plain" hidden /></label>
+          </div>
+          <button class="btn primary" id="myScriptApply" type="button" disabled>Use my script</button>
+          <small id="myScriptMeta" class="hint"></small>
+        </details>
         <button class="btn" id="recVoice" type="button" disabled>🎙 Record my voice (free)</button>
         <small class="hint">Teleprompter: each panel and its line on screen; you read, it records panel by panel. Real voice, no key needed.</small>
         <div class="progress" id="aiProgressWrap" hidden>

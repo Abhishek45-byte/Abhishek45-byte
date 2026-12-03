@@ -75,7 +75,7 @@
     };
     document.querySelectorAll('#steps li').forEach((li) => li.classList.toggle('done', !!done[li.dataset.step]));
     const has = state.panels.length > 0;
-    ['playBtn', 'exportBtn', 'reauto', 'autoMake', 'aiScript', 'freeSheets', 'freeCopy', 'freeImport', 'recVoice', 'templateMeta'].forEach((id) => ($(id).disabled = !has || !!state.aiTask));
+    ['playBtn', 'exportBtn', 'reauto', 'autoMake', 'aiScript', 'freeSheets', 'freeCopy', 'freeImport', 'recVoice', 'templateMeta', 'myScriptApply'].forEach((id) => ($(id).disabled = !has || !!state.aiTask));
     $('freeMetaCopy').disabled = !has || !state.scripted;
     $('aiVoice').disabled = !has || !state.scripted || !!state.aiTask;
     $('aiMeta').disabled = !has || !state.scripted || !!state.aiTask;
@@ -134,6 +134,7 @@
     state.panels.length = 0;
     state.shown = 0;
     state.scripted = false;
+    state.ownScript = false;
     if (state.voice && state.voice.ai) dropVoice();
     for (const r of raw) state.panels.push(makePanel(r));
     MS.autoAssign(state.panels, isPortrait());
@@ -464,6 +465,9 @@
     if (!P.length) return;
     const s = aiSettings();
     const puterMode = isPuter();
+    // keep the user's own script: Auto-make only adds the voice and YouTube text
+    if (kind === 'all' && state.ownScript) kind = 'voice+meta';
+    if (kind === 'script' && state.ownScript && !confirm('This replaces your own script with an AI-written one. Continue?')) return;
     if (puterMode) {
       // sign in first, while we still have the click (the Puter popup needs it)
       try {
@@ -488,13 +492,14 @@
       if (kind === 'script' || kind === 'all') {
         await (puterMode ? MS.writeScriptPuter : MS.writeScript)(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
         state.scripted = true;
+        state.ownScript = false;
         P.forEach((p) => (p.memeLocked = false));
         if (state.voice && state.voice.ai) state.aiDirty = true;
         applyTiming();
         renderPanels(true);
         markSteps();
       }
-      if (kind === 'voice' || kind === 'all') {
+      if (kind === 'voice' || kind === 'all' || kind === 'voice+meta') {
         const t = ttsSettings();
         if (!t.key && t.provider !== 'puter') {
           aiProgress(1, kind === 'all' ? 'Script ready. Add a voice API key (AI voice section) to make the voiceover.' : 'Add your voice API key first (AI voice section).');
@@ -509,11 +514,11 @@
           markSteps();
         }
       }
-      if (kind === 'all' || kind === 'meta') {
+      if (kind === 'all' || kind === 'meta' || kind === 'voice+meta') {
         aiProgress(0.95, 'Writing title, description and tags…');
         await writeMeta();
       }
-      aiProgress(1, kind === 'all' ? 'Done! Preview it, then Export. Upload to YouTube after export.' : 'Done');
+      aiProgress(1, kind === 'all' || kind === 'voice+meta' ? 'Done! Preview it, then Export. Upload to YouTube after export.' : 'Done');
     } catch (e) {
       console.error(e);
       aiProgress(0, e && e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + (MS.Puter ? MS.Puter.errText(e) : e.message || e));
@@ -661,6 +666,28 @@
     setStatus(msgs[0]);
     $('freeReply').value = '';
     markSteps();
+  }
+
+  function useMyScript() {
+    const text = $('myScript').value;
+    if (!text.trim()) { $('myScriptMeta').textContent = 'Paste your script or upload a .txt file first.'; return; }
+    const P = state.panels;
+    const r = MS.applyPlainScript(P, text, $('myScriptMode').value);
+    P.forEach((p) => { p.mood = null; p.memeLocked = false; });
+    state.scripted = P.some((p) => p.narration);
+    state.ownScript = state.scripted;
+    if (state.voice && state.voice.ai) state.aiDirty = true;
+    applyTiming();
+    MS.autoMemes(P, +$('memeFreq').value / 100); // no AI cues: place memes from the panel effects
+    renderPanels(true);
+    drawPreview();
+    markSteps();
+    const how = { numbered: 'by line numbers', lines: 'one line / paragraph per panel', split: 'spread over the panels in order' }[r.mode] || '';
+    const empty = P.length - r.filled;
+    $('myScriptMeta').textContent = `Script put on ${r.filled} of ${P.length} panels (${how}).` +
+      (empty ? ` ${empty} panel(s) have no line; type one in the panel list or leave them silent.` : '') +
+      ' Next: Make AI voiceover or Record my voice.';
+    setStatus('Your script is on the panels');
   }
 
   function openRecorder() {
@@ -1167,6 +1194,14 @@
   $('freeMetaCopy').addEventListener('click', () => copyText(MS.freeMetaPrompt(proj, aiSettings()), 'YouTube prompt copied. Paste it in the AI chat, then paste the reply into box 3 and press Import.'));
   $('templateMeta').addEventListener('click', () => fillMeta(MS.templateMetadata(proj, aiSettings())));
   $('recVoice').addEventListener('click', openRecorder);
+  $('myScriptApply').addEventListener('click', useMyScript);
+  $('myScriptFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    $('myScript').value = await f.text();
+    $('myScriptMeta').textContent = `${f.name} loaded. Press "Use my script".`;
+    e.target.value = '';
+  });
   ttsHelp();
   // remember settings in this browser only
   ['puterVoiceProvider', 'puterVoice', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
