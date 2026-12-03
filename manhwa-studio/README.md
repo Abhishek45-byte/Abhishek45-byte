@@ -147,6 +147,7 @@ js/free.js          free mode: panel sheets, chat prompts, reply import, templat
 js/recorder.js      teleprompter voice recorder (per-panel clips)
 js/reference.js     style from a reference video (Gemini prompt, or measuring a video file)
 js/puter-ai.js      free AI through Puter.js: script, voice, YouTube text
+vendor/puter.js           Puter.js 2.6.5 from npm @heyputer/puter.js (Apache-2.0), bundled for the browser
 js/memes.js         reaction stickers, your meme images, sound effects
 js/music.js         mood sections + synthesised background music
 js/youtube.js       Google sign-in, resumable upload, thumbnail

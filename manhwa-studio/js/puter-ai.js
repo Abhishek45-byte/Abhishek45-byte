@@ -13,19 +13,38 @@
   const P = (MS.Puter = {});
 
   let loading = null;
-  /** Load https://js.puter.com/v2/ once. */
+  function addScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => (window.puter && window.puter.ai ? resolve(window.puter) : reject(new Error('Puter.js did not start.')));
+      s.onerror = () => reject(new Error('Could not load ' + src));
+      document.head.appendChild(s);
+    });
+  }
+  /** Load Puter.js once: the copy bundled with this site (npm @heyputer/puter.js), else the CDN. */
   P.load = function () {
     if (window.puter && window.puter.ai) return Promise.resolve(window.puter);
     if (loading) return loading;
-    loading = new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = 'https://js.puter.com/v2/';
-      s.onload = () => (window.puter ? resolve(window.puter) : reject(new Error('Puter.js did not load.')));
-      s.onerror = () => { loading = null; reject(new Error('Could not load Puter.js (check your internet).')); };
-      document.head.appendChild(s);
-    });
+    loading = addScript('vendor/puter.js')
+      .catch(() => addScript('https://js.puter.com/v2/'))
+      .catch((e) => { loading = null; throw new Error('Could not load Puter.js (check your internet or ad-blocker). ' + e.message); });
     return loading;
   };
+
+  /** Readable text for whatever Puter throws (Error, {error:{message,code}}, {msg}, string). */
+  function errText(e) {
+    if (!e) return 'unknown error';
+    if (typeof e === 'string') return e;
+    const parts = [];
+    const m = e.message || e.msg || (e.error && (e.error.message || e.error.msg)) || (typeof e.error === 'string' ? e.error : '');
+    if (m) parts.push(m);
+    const code = e.code || (e.error && e.error.code);
+    if (code) parts.push(`(code: ${code})`);
+    if (!parts.length) { try { parts.push(JSON.stringify(e).slice(0, 300)); } catch (x) { parts.push(String(e)); } }
+    return parts.join(' ');
+  }
+  P.errText = errText;
 
   P.isSignedIn = () => !!(window.puter && puter.auth && puter.auth.isSignedIn());
 
@@ -37,7 +56,7 @@
     try {
       await puter.auth.signIn();
     } catch (e) {
-      throw new Error((e && (e.msg || e.message)) || 'Puter sign-in was closed.');
+      throw new Error('sign-in failed: ' + errText(e) + '. If a popup was blocked, allow pop-ups for this site and try again.');
     }
     if (!P.isSignedIn()) throw new Error('Puter sign-in did not finish.');
   };
@@ -81,9 +100,10 @@
       res = images && images.length ? await puter.ai.chat(prompt, images, opts) : await puter.ai.chat(prompt, opts);
     } catch (e) {
       if (e && e.name === 'AbortError') throw e;
-      const msg = (e && (e.message || e.msg || (e.error && e.error.message))) || String(e);
+      console.error('Puter chat error', e);
+      const msg = errText(e);
       if (/insufficient|funds|limit|quota|credit/i.test(msg)) throw new Error('Your free Puter AI allowance is used up for now. Try again later, or use the copy-paste free mode.');
-      throw new Error('Puter AI error: ' + msg);
+      throw new Error(`Puter AI error with model ${o.model || 'default'}: ${msg}. Try another model in the list.`);
     }
     if (res && res.message && res.message.refusal) throw new Error('The AI declined: ' + res.message.refusal);
     return textOf(res);
@@ -169,7 +189,8 @@ meme is one of: ${MS.MEME_TAGS.join(', ')}`;
     try {
       audio = await puter.ai.txt2speech(text.slice(0, 2900), opts);
     } catch (e) {
-      const msg = (e && (e.message || e.msg)) || String(e);
+      console.error('Puter voice error', e);
+      const msg = errText(e);
       const err = new Error(/insufficient|funds|limit|quota|credit/i.test(msg) ? 'Your free Puter AI allowance is used up for now.' : 'Puter voice error: ' + msg);
       err.status = 400; // do not retry
       throw err;

@@ -516,7 +516,7 @@
       aiProgress(1, kind === 'all' ? 'Done! Preview it, then Export. Upload to YouTube after export.' : 'Done');
     } catch (e) {
       console.error(e);
-      aiProgress(0, e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + (e.message || e));
+      aiProgress(0, e && e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + (MS.Puter ? MS.Puter.errText(e) : e.message || e));
     } finally {
       state.aiTask = null;
       markSteps();
