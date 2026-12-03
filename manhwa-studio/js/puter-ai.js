@@ -164,10 +164,10 @@ meme is one of: ${MS.MEME_TAGS.join(', ')}`;
 
   /** Default voices per Puter TTS provider. */
   MS.PUTER_VOICES = {
-    openai: { voice: 'onyx', help: 'OpenAI voices: onyx, ash, ballad, coral, echo, fable, nova, sage, shimmer, verse. Speaks Hindi and Hinglish.' },
-    elevenlabs: { voice: '', help: 'ElevenLabs voice ID (empty = default). Multilingual, good for Hindi.' },
-    'aws-polly': { voice: 'Kajal', help: 'Amazon Polly. Hindi voices: Kajal (neural), Aditi (standard). English: Joanna, Matthew…' },
-    gemini: { voice: 'Kore', help: 'Gemini voices, e.g. Kore, Puck, Charon, Fenrir.' },
+    openai: { voice: 'onyx', help: 'Male: onyx (deep), ash, echo. Female: nova, shimmer, coral, sage. Speaks Hindi and Hinglish.' },
+    elevenlabs: { voice: '', help: 'Male Hindi: pNInz6obpgDQGcFmaJgB (Adam). Or paste any ElevenLabs voice ID. Empty = default (female).' },
+    'aws-polly': { voice: 'Kajal', help: 'Amazon Polly Hindi voices are female only: Kajal (neural), Aditi. For a male Hindi voice choose OpenAI, Gemini or ElevenLabs.' },
+    gemini: { voice: 'Charon', help: 'Male: Charon, Fenrir, Puck, Orus. Female: Kore, Aoede, Leda. Good Hindi.' },
   };
 
   /** Speak one line with Puter's txt2speech; returns the audio bytes. */
