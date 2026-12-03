@@ -18,7 +18,7 @@
     if (p.filter === 'rage' || p.motion === 'shake') return 'tense';
     if (p.filter === 'dramatic' || p.filter === 'cold') return 'mystery';
     if (p.filter === 'flashback') return 'sad';
-    return 'calm';
+    return (MS.stylePrefs && MS.stylePrefs.musicMood) || 'calm';
   };
 
   /** Group panels into mood sections of at least minLen seconds. */

@@ -10,8 +10,6 @@
     'zoom-in': 'Slow zoom in',
     'zoom-out': 'Slow zoom out',
     drift: 'Drift (Ken Burns)',
-    'pan-down': 'Scroll down (tall panel)',
-    'pan-up': 'Scroll up',
     'pan-right': 'Pan right (wide panel)',
     'pan-left': 'Pan left',
     impact: 'Impact punch + shake',
@@ -94,8 +92,8 @@
       let motion, filter, transition;
 
       // ---- motion (camera) ----
-      const tallLimit = portrait ? 2.1 : 1.6;
-      if (f.aspect > tallLimit) motion = 'pan-down';
+      // tall panels: no up/down scrolling, just a slow zoom on the whole panel
+      if (f.aspect > (portrait ? 2.1 : 1.6)) motion = 'zoom-in';
       else if (portrait && f.aspect < 0.62) motion = i % 2 ? 'pan-left' : 'pan-right';
       else if (f.edge >= edgeHi && f.contrast > 0.2) motion = prev && prev.motion === 'impact' ? 'shake' : 'impact';
       else if (f.red > 0.1 && f.edge > edgeLo) motion = 'shake';
@@ -120,6 +118,11 @@
       else if (i % 7 === 3) transition = 'slide';
       else if (i % 11 === 6) transition = 'zoom';
       else transition = 'fade';
+      // style from a reference video can limit which transitions are used
+      const allowed = MS.stylePrefs && MS.stylePrefs.transitions;
+      if (allowed && allowed.length && !allowed.includes(transition)) {
+        transition = allowed.includes('fade') ? 'fade' : allowed[i % allowed.length];
+      }
 
       // ---- time weight (busy / tall panels stay on screen longer) ----
       const edgeN = edgeHi > edgeLo ? Math.min(1, Math.max(0, (f.edge - edgeLo) / (edgeHi - edgeLo))) : 0.5;

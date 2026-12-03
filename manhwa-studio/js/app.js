@@ -60,6 +60,7 @@
       shadow: $('optShadow').checked,
       vignette: $('optVignette').checked,
       watermark: $('optWatermark').value.trim(),
+      motion: +$('optMotion').value / 50,
     };
   }
   const memesOn = () => +$('memeFreq').value > 0;
@@ -74,7 +75,8 @@
     };
     document.querySelectorAll('#steps li').forEach((li) => li.classList.toggle('done', !!done[li.dataset.step]));
     const has = state.panels.length > 0;
-    ['playBtn', 'exportBtn', 'reauto', 'autoMake', 'aiScript'].forEach((id) => ($(id).disabled = !has || !!state.aiTask));
+    ['playBtn', 'exportBtn', 'reauto', 'autoMake', 'aiScript', 'freeSheets', 'freeCopy', 'freeImport', 'recVoice', 'templateMeta'].forEach((id) => ($(id).disabled = !has || !!state.aiTask));
+    $('freeMetaCopy').disabled = !has || !state.scripted;
     $('aiVoice').disabled = !has || !state.scripted || !!state.aiTask;
     $('aiMeta').disabled = !has || !state.scripted || !!state.aiTask;
     $('ytUpload').disabled = !state.lastVideo || !!state.uploading;
@@ -155,7 +157,7 @@
   /* ---------------- timing ---------------- */
   function rebuildAiVoice() {
     if (state.voice && state.voice.parts) state.voice.parts.forEach((x) => x.url && URL.revokeObjectURL(x.url));
-    const V = MS.buildAiVoiceTrack(state.panels);
+    const V = MS.buildAiVoiceTrack(state.panels, +$('optMinDur').value);
     V.parts.forEach((x) => (x.url = URL.createObjectURL(x.file)));
     state.voice = V;
     state.vPart = -1;
@@ -163,7 +165,9 @@
     state.pa = MS.findPauses(state.va, 0.5);
     state.aiDirty = false;
     const voiced = state.panels.filter((p) => p.clip && p.clipText === p.narration).length;
-    $('voiceMeta').innerHTML = `<span class="voiced">AI voiceover</span> · ${fmt(V.duration)} · ${voiced}/${state.panels.length} panels voiced · <a href="${V.parts[0].url}" download="ai-voiceover.wav">download</a>`;
+    const mic = state.panels.filter((p) => p.clip && p.clipSource === 'mic').length;
+    const label = mic && mic === voiced ? 'Your recorded voice' : mic ? 'Recorded + AI voice' : 'AI voiceover';
+    $('voiceMeta').innerHTML = `<span class="voiced">${label}</span> · ${fmt(V.duration)} · ${voiced}/${state.panels.length} panels voiced · <a href="${V.parts[0].url}" download="voiceover.wav">download</a>`;
   }
 
   function dropVoice() {
@@ -181,10 +185,10 @@
       durs = P.map((p) => p.aiDur);
     } else if (state.voice) {
       const weights = P.map((p) => Math.max(0.1, +p.weight || 1));
-      durs = MS.syncToVoice(weights, state.voice.duration, state.pa, { pausePriority: +$('optPausePri').value / 100 });
+      durs = MS.syncToVoice(weights, state.voice.duration, state.pa, { pausePriority: +$('optPausePri').value / 100, minDur: +$('optMinDur').value });
     } else {
       const weights = P.map((p) => Math.max(0.1, +p.weight || 1) * (p.narration ? 0.6 + p.narration.length / 90 : 1));
-      durs = MS.durationsFromWeights(weights, +$('optBase').value);
+      durs = MS.durationsFromWeights(weights, +$('optBase').value).map((d) => Math.max(+$('optMinDur').value, d));
     }
     P.forEach((p, i) => (p.dur = durs[i]));
     MS.layoutTimes(P);
@@ -428,14 +432,22 @@
       title: $('aiSeries').value.trim(),
       context: $('aiContext').value.trim(),
       channel: MS.YT.channel && MS.YT.channel.title,
+      model: $('puterModel').value,
     };
   }
+  const isPuter = () => $('aiMode').value === 'puter';
   function ttsSettings() {
-    return { provider: $('ttsProvider').value, key: $('ttsKey').value.trim(), voice: $('ttsVoice').value.trim() };
+    if (isPuter()) {
+      return { provider: 'puter', puterProvider: $('puterVoiceProvider').value, voice: $('puterVoice').value.trim(), language: $('aiLang').value };
+    }
+    return { provider: $('ttsProvider').value, key: $('ttsKey').value.trim(), voice: $('ttsVoice').value.trim(), language: $('aiLang').value };
   }
   function ttsHelp() {
-    $('ttsHelp').textContent = $('ttsProvider').value === 'openai'
+    const v = $('ttsProvider').value;
+    $('ttsHelp').textContent = v === 'openai'
       ? 'OpenAI voices: onyx, ash, ballad, coral, echo, fable, nova, sage, shimmer, verse.'
+      : v === 'cartesia'
+      ? 'Paste a Cartesia voice ID (from play.cartesia.ai). Model: sonic-3.6. Empty = the voice from Cartesia\'s example.'
       : 'Paste a voice ID from your ElevenLabs voice library (multilingual voices handle Hindi). Empty = default narrator voice.';
   }
 
@@ -451,8 +463,20 @@
     const P = state.panels;
     if (!P.length) return;
     const s = aiSettings();
-    if ((kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
-    if (kind === 'script' || kind === 'all') {
+    const puterMode = isPuter();
+    if (puterMode) {
+      // sign in first, while we still have the click (the Puter popup needs it)
+      try {
+        aiProgress(0, 'Connecting to Puter…');
+        await MS.Puter.ensureSignedIn();
+        showPuterUser();
+      } catch (e) {
+        aiProgress(0, 'Puter: ' + e.message);
+        return;
+      }
+    }
+    if (!puterMode && (kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
+    if (!puterMode && (kind === 'script' || kind === 'all')) {
       const cost = MS.estimateScriptCost(P.length);
       if (!confirm(`Claude will read ${P.length} panels and write the script.\nEstimated Claude cost: about $${cost.toFixed(2)} (charged to your API key).\n\nContinue?`)) return;
     }
@@ -462,7 +486,7 @@
     pause();
     try {
       if (kind === 'script' || kind === 'all') {
-        await MS.writeScript(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
+        await (puterMode ? MS.writeScriptPuter : MS.writeScript)(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
         state.scripted = true;
         P.forEach((p) => (p.memeLocked = false));
         if (state.voice && state.voice.ai) state.aiDirty = true;
@@ -472,7 +496,7 @@
       }
       if (kind === 'voice' || kind === 'all') {
         const t = ttsSettings();
-        if (!t.key) {
+        if (!t.key && t.provider !== 'puter') {
           aiProgress(1, kind === 'all' ? 'Script ready. Add a voice API key (AI voice section) to make the voiceover.' : 'Add your voice API key first (AI voice section).');
           if (kind === 'voice') return;
         } else {
@@ -492,7 +516,7 @@
       aiProgress(1, kind === 'all' ? 'Done! Preview it, then Export. Upload to YouTube after export.' : 'Done');
     } catch (e) {
       console.error(e);
-      aiProgress(0, e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + (e.message || e));
+      aiProgress(0, e && e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + (MS.Puter ? MS.Puter.errText(e) : e.message || e));
     } finally {
       state.aiTask = null;
       markSteps();
@@ -500,7 +524,10 @@
   }
 
   async function writeMeta() {
-    const meta = await MS.writeMetadata(proj, aiSettings());
+    await fillMeta(await (isPuter() ? MS.writeMetadataPuter : MS.writeMetadata)(proj, aiSettings()));
+  }
+
+  async function fillMeta(meta) {
     state.meta = meta;
     $('ytTitle').value = meta.title;
     $('ytDesc').value = meta.description;
@@ -523,6 +550,218 @@
   }
 
   const updateTitleCount = () => ($('ytTitleCount').textContent = `${$('ytTitle').value.length}/100`);
+
+  /* ---------------- free mode (no API key) ---------------- */
+  function setMode() {
+    const m = $('aiMode').value;
+    document.body.classList.toggle('mode-free', m === 'free');
+    document.body.classList.toggle('mode-api', m === 'api');
+    document.body.classList.toggle('mode-puter', m === 'puter');
+    if (m === 'puter') initPuter();
+  }
+
+  let puterInit = null;
+  function initPuter() {
+    if (puterInit) return puterInit;
+    puterInit = (async () => {
+      try {
+        const ids = await MS.Puter.listModels();
+        const sel = $('puterModel');
+        const saved = store.get('puterModel');
+        sel.innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('') || '<option value="">Default model</option>';
+        if (saved && ids.includes(saved)) sel.value = saved;
+        showPuterUser();
+      } catch (e) {
+        console.warn('Puter not available:', e.message);
+        $('puterModel').innerHTML = '<option value="">Default model</option>';
+        $('puterUser').textContent = e.message;
+        puterInit = null;
+      }
+    })();
+    return puterInit;
+  }
+
+  async function showPuterUser() {
+    if (!MS.Puter.isSignedIn()) { $('puterUser').textContent = 'Not signed in yet: Puter asks when you press a button below.'; return; }
+    const name = await MS.Puter.userName();
+    $('puterUser').textContent = `Signed in to Puter${name ? ' as ' + name : ''}.`;
+  }
+
+  function puterVoiceHelp() {
+    const v = MS.PUTER_VOICES[$('puterVoiceProvider').value];
+    $('puterVoiceHelp').textContent = v ? v.help : '';
+    $('puterVoice').placeholder = (v && v.voice) || 'default';
+  }
+
+  async function copyText(text, okMsg) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setStatus(okMsg);
+    $('freeImportMeta').textContent = okMsg;
+  }
+
+  async function downloadSheets() {
+    $('freeSheets').disabled = true;
+    try {
+      const sheets = await MS.makePanelSheets(proj, (d, n) => setStatus(`Making panel sheets ${d}/${n}…`));
+      sheets.forEach((sh, k) => {
+        setTimeout(() => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(sh.blob);
+          a.download = `sheet-${String(k + 1).padStart(2, '0')}-panels-${sh.from}-${sh.to}.jpg`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        }, k * 400);
+      });
+      $('freeSheetsMeta').textContent = `${sheets.length} sheet(s) downloaded (panels 1–${state.panels.length}). If the browser asks, allow multiple downloads.`;
+      setStatus(`${sheets.length} panel sheet(s) downloaded`);
+    } catch (e) {
+      console.error(e);
+      setStatus('Could not make sheets: ' + e.message);
+    } finally {
+      markSteps();
+    }
+  }
+
+  async function importReply() {
+    const text = $('freeReply').value;
+    const { items, meta } = MS.parseAiReply(text);
+    if (!items.length && !meta) {
+      $('freeImportMeta').textContent = 'No JSON found in that reply. Copy the AI\'s whole answer (it should start with [ or {) and paste again.';
+      return;
+    }
+    const msgs = [];
+    if (items.length) {
+      const n = MS.applyScriptItems(state.panels, items);
+      state.scripted = state.panels.some((p) => p.narration);
+      state.panels.forEach((p) => (p.memeLocked = false));
+      if (state.voice && state.voice.ai) state.aiDirty = true;
+      applyTiming();
+      renderPanels(true);
+      const filled = state.panels.filter((p) => p.narration).length;
+      msgs.push(`Script imported for ${n} panel(s); ${filled}/${state.panels.length} panels now have a line.`);
+      const missing = state.panels.map((p, i) => (p.narration ? 0 : i + 1)).filter(Boolean);
+      if (missing.length && missing.length < state.panels.length) msgs.push(`Missing: ${missing.slice(0, 12).join(', ')}${missing.length > 12 ? '…' : ''} — send those sheets again and paste the reply.`);
+    }
+    if (meta) {
+      await fillMeta(MS.cleanMetadata(meta));
+      msgs.push('YouTube title, description and tags filled in.');
+    }
+    $('freeImportMeta').textContent = msgs.join(' ');
+    setStatus(msgs[0]);
+    $('freeReply').value = '';
+    markSteps();
+  }
+
+  function openRecorder() {
+    if (!state.panels.length) return;
+    pause();
+    new MS.Recorder({
+      panels: state.panels,
+      an: state.an,
+      strip: state.strip,
+      startIndex: Math.max(0, MS.findPanelIndex(state.panels, state.time)),
+      onClose: (count) => {
+        if (!count) return;
+        if (state.voice && !state.voice.ai) dropVoice();
+        state.voice = state.voice && state.voice.ai ? state.voice : { ai: true };
+        state.aiDirty = true;
+        applyTiming();
+        renderPanels(true);
+        markSteps();
+        setStatus(`Recorded ${count} clip(s). Panels now follow your voice.`);
+      },
+    });
+  }
+
+  /* ---------------- reference video style ---------------- */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function setRange(id, v) {
+    const el = $(id);
+    el.value = v;
+    el.dispatchEvent(new Event('input'));
+  }
+
+  /** Apply a style object (from Gemini or from measuring a video file). */
+  function applyStyle(st, source) {
+    const done = [];
+    if (+st.seconds_per_panel > 0) {
+      const sec = clamp(+st.seconds_per_panel, 1, 12);
+      setRange('optBase', Math.round(sec * 2) / 2);
+      setRange('optMinDur', clamp(Math.round(sec * 0.7 * 2) / 2, 1, 10));
+      done.push(`${sec.toFixed(1)} s per panel`);
+    }
+    if (st.motion_strength != null && !isNaN(+st.motion_strength)) {
+      setRange('optMotion', clamp(Math.round(+st.motion_strength), 0, 100));
+      done.push(`camera motion ${Math.round(+st.motion_strength)}%`);
+    }
+    if (st.narration_style || st.hook_style) {
+      $('aiStyle').value = [st.narration_style, st.hook_style ? `Opening: ${st.hook_style}` : ''].filter(Boolean).join(' ');
+      $('aiStyle').dispatchEvent(new Event('change'));
+      done.push('narration style');
+    }
+    if (st.language && MS.LANGUAGES[st.language]) {
+      $('aiLang').value = st.language;
+      $('aiLang').dispatchEvent(new Event('change'));
+      done.push(`language ${st.language}`);
+    }
+    if (Array.isArray(st.transitions)) {
+      const ok = st.transitions.map((t) => String(t).toLowerCase()).filter((t) => MS.TRANSITIONS[t]);
+      MS.stylePrefs.transitions = ok.length ? ok : null;
+      if (ok.length) done.push(`transitions: ${ok.join(', ')}`);
+    }
+    if (st.meme_frequency != null && !isNaN(+st.meme_frequency)) {
+      setRange('memeFreq', clamp(Math.round(+st.meme_frequency), 0, 100));
+      done.push(`memes ${Math.round(+st.meme_frequency)}%`);
+    }
+    if (st.music_mood && MS.MUSIC_MOODS[st.music_mood]) {
+      MS.stylePrefs.musicMood = st.music_mood;
+      done.push(`${st.music_mood} music`);
+    }
+    if (st.music_volume != null && !isNaN(+st.music_volume)) {
+      setRange('optMusicVol', clamp(Math.round(+st.music_volume * 0.6), 0, 100));
+      done.push('music volume');
+    }
+    if (st.format === 'portrait' || st.format === 'landscape') {
+      const want = st.format === 'portrait' ? 'portrait' : 'landscape';
+      if ($('optFormat').value !== want) {
+        $('optFormat').value = want;
+        $('optFormat').dispatchEvent(new Event('change'));
+      }
+      done.push(want === 'portrait' ? '9:16 format' : '16:9 format');
+    }
+    readStyle();
+    if (state.panels.length) {
+      MS.autoAssign(state.panels, isPortrait(), true);
+      if (state.voice && state.voice.ai) state.aiDirty = true;
+      applyTiming();
+      renderPanels(true);
+    }
+    $('refMeta').textContent = `Style applied from ${source}: ${done.join(' · ') || 'nothing recognised'}.` + (st.notes ? ` Notes: ${st.notes}` : '');
+    setStatus('Reference style applied');
+  }
+
+  async function analyzeRef(files) {
+    const f = files[0];
+    try {
+      $('refMeta').textContent = 'Measuring the reference video…';
+      const a = await MS.analyzeReferenceVideo(f, (x) => ($('refMeta').textContent = `Measuring the reference video… ${Math.round(x * 100)}%`));
+      applyStyle(MS.styleFromAnalysis(a), f.name);
+    } catch (e) {
+      console.error(e);
+      $('refMeta').textContent = e.message;
+    }
+  }
 
   /* ---------------- preview ---------------- */
   const pv = $('preview');
@@ -856,6 +1095,21 @@
   bindRange('optMusicVol', (v) => v + '%', rebuildEnvelope);
   bindRange('memeFreq', (v) => (v === 0 ? 'off' : v + '%'), () => { if (!state.scripted) MS.autoMemes(state.panels, +$('memeFreq').value / 100); renderPanels(true); drawPreview(); });
   bindRange('sfxVol', (v) => v + '%');
+  bindRange('optMinDur', (v) => v + ' s', () => { state.aiDirty = true; applyTiming(); });
+  bindRange('optMotion', (v) => (v === 0 ? 'still' : v + '%'));
+  $('optMotion').addEventListener('input', () => { readStyle(); drawPreview(); });
+  $('refCopy').addEventListener('click', () => {
+    const link = $('refLink').value.trim();
+    if (!link) { $('refMeta').textContent = 'Paste the YouTube link first.'; return; }
+    copyText(MS.referencePrompt(link), 'Prompt copied. Paste it in Gemini, then paste its reply here.');
+    $('refMeta').textContent = 'Prompt copied. Paste it in Gemini (gemini.google.com), then paste the reply above and press Apply style.';
+  });
+  $('refApply').addEventListener('click', () => {
+    const st = MS.parseStyleReply($('refReply').value);
+    if (!st) { $('refMeta').textContent = 'No style JSON found in that reply. Copy Gemini\'s whole answer and try again.'; return; }
+    applyStyle(st, 'the reference video');
+  });
+  setupDrop('refDrop', 'refInput', analyzeRef);
   $('musicMode').addEventListener('change', () => {
     $('musicDrop').hidden = musicMode() !== 'file';
     $('musicMeta').textContent = musicMode() === 'file' && state.musicFile ? 'Your music file' : '';
@@ -905,14 +1159,26 @@
   $('aiMeta').addEventListener('click', () => runAi('meta'));
   $('aiCancel').addEventListener('click', () => state.aiTask && state.aiTask.abort());
   $('ttsProvider').addEventListener('change', ttsHelp);
+  $('aiMode').addEventListener('change', setMode);
+  $('puterVoiceProvider').addEventListener('change', puterVoiceHelp);
+  $('freeSheets').addEventListener('click', downloadSheets);
+  $('freeCopy').addEventListener('click', () => copyText(MS.freeScriptPrompt(proj, aiSettings()), 'Prompt copied. Paste it in the AI chat with the sheets attached.'));
+  $('freeImport').addEventListener('click', importReply);
+  $('freeMetaCopy').addEventListener('click', () => copyText(MS.freeMetaPrompt(proj, aiSettings()), 'YouTube prompt copied. Paste it in the AI chat, then paste the reply into box 3 and press Import.'));
+  $('templateMeta').addEventListener('click', () => fillMeta(MS.templateMetadata(proj, aiSettings())));
+  $('recVoice').addEventListener('click', openRecorder);
   ttsHelp();
   // remember settings in this browser only
-  ['aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['puterVoiceProvider', 'puterVoice', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
     const v = store.get(id);
     if (v != null) $(id).value = v;
     $(id).addEventListener('change', () => store.set(id, $(id).value));
   });
   ttsHelp();
+  if (store.get('aiMode') == null && $('aiKey').value) $('aiMode').value = 'api';
+  $('puterModel').addEventListener('change', () => store.set('puterModel', $('puterModel').value));
+  puterVoiceHelp();
+  setMode();
   $('musicDrop').hidden = musicMode() !== 'file';
 
   // YouTube

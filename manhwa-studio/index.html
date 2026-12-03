@@ -62,8 +62,15 @@
 
       <section class="card ai-card">
         <h2><span class="num">2</span> AI studio</h2>
-        <p class="hint-top">Claude reads every panel and writes the narration; an AI voice speaks it; memes, music and the YouTube description are set up for you.</p>
         <div class="field">
+          <label for="aiMode">Mode</label>
+          <select id="aiMode">
+            <option value="puter">Free AI with Puter: one click, sign in, no key</option>
+            <option value="free">Free copy-paste (ChatGPT / Gemini / Claude.ai chat)</option>
+            <option value="api">Automatic, with your own API keys (paid)</option>
+          </select>
+        </div>
+        <div class="field api-only">
           <label for="aiKey">Claude API key</label>
           <input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off" />
         </div>
@@ -89,7 +96,43 @@
           <label for="aiContext">Notes for the AI (optional)</label>
           <textarea id="aiContext" rows="2" placeholder="Chapter range, main character names, what happened before…"></textarea>
         </div>
-        <details class="adv">
+        <div class="puter-only">
+          <p class="hint-top">Uses <b>Puter.js</b>: AI for the script, voice and YouTube text with no API key. The first time, a Puter window asks you to sign in or create a free account; usage counts against that account's free allowance.</p>
+          <div class="field">
+            <label for="puterModel">AI model (reads the panels)</label>
+            <select id="puterModel"><option value="">Loading models…</option></select>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label for="puterVoiceProvider">AI voice</label>
+              <select id="puterVoiceProvider">
+                <option value="openai">OpenAI voice</option>
+                <option value="elevenlabs">ElevenLabs voice</option>
+                <option value="aws-polly">Amazon Polly (Hindi: Kajal)</option>
+                <option value="gemini">Gemini voice</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="puterVoice">Voice</label>
+              <input type="text" id="puterVoice" placeholder="onyx" />
+            </div>
+          </div>
+          <small class="hint" id="puterVoiceHelp"></small>
+          <p class="meta" id="puterUser"></p>
+        </div>
+        <div class="free-only free-steps">
+          <ol>
+            <li><button class="btn" id="freeSheets" type="button" disabled>1. Download panel sheets</button>
+              <small id="freeSheetsMeta">Numbered images of your panels (9 per sheet).</small></li>
+            <li><button class="btn" id="freeCopy" type="button" disabled>2. Copy the prompt</button>
+              <small>Open a free AI chat (chatgpt.com, gemini.google.com or claude.ai), attach the sheets, paste the prompt, send. Many sheets? Send them in parts; it keeps the numbering.</small></li>
+            <li><label for="freeReply"><b>3. Paste the AI's reply here</b></label>
+              <textarea id="freeReply" rows="4" placeholder='[{"panel": 1, "narration": "…"}, …]'></textarea>
+              <button class="btn" id="freeImport" type="button" disabled>Import reply</button>
+              <small id="freeImportMeta"></small></li>
+          </ol>
+        </div>
+        <details class="adv api-only">
           <summary>AI voice</summary>
           <div class="row2">
             <div class="field">
@@ -97,6 +140,7 @@
               <select id="ttsProvider">
                 <option value="elevenlabs">ElevenLabs</option>
                 <option value="openai">OpenAI</option>
+                <option value="cartesia">Cartesia</option>
               </select>
             </div>
             <div class="field">
@@ -110,12 +154,14 @@
             <small id="ttsHelp"></small>
           </div>
         </details>
-        <p class="meta" id="aiNote">Keys are saved only in this browser.</p>
-        <button class="btn primary" id="autoMake" type="button" disabled>✨ Auto-make video</button>
-        <div class="btn-row">
+        <p class="meta api-only" id="aiNote">Keys are saved only in this browser.</p>
+        <button class="btn primary auto-only" id="autoMake" type="button" disabled>✨ Auto-make video</button>
+        <div class="btn-row auto-only">
           <button class="btn" id="aiScript" type="button" disabled>Write script</button>
           <button class="btn" id="aiVoice" type="button" disabled>Make AI voiceover</button>
         </div>
+        <button class="btn" id="recVoice" type="button" disabled>🎙 Record my voice (free)</button>
+        <small class="hint">Teleprompter: each panel and its line on screen; you read, it records panel by panel. Real voice, no key needed.</small>
         <div class="progress" id="aiProgressWrap" hidden>
           <div class="bar"><div id="aiProgressBar"></div></div>
           <div class="progress-row"><span id="aiProgressText"></span><button class="link" id="aiCancel" type="button">Cancel</button></div>
@@ -123,8 +169,33 @@
       </section>
 
       <section class="card">
+        <h2><span class="num">★</span> Reference video (style)</h2>
+        <p class="hint-top">Share a video you like and your video copies its <b>style</b> (pace, narration tone, effects, memes, music), not its content.</p>
+        <div class="field">
+          <label for="refLink">YouTube link</label>
+          <input type="text" id="refLink" placeholder="https://www.youtube.com/watch?v=…" />
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="refCopy" type="button">Copy prompt for Gemini</button>
+          <a class="btn link-btn" href="https://gemini.google.com/app" target="_blank" rel="noopener">Open Gemini ↗</a>
+        </div>
+        <small class="hint">Gemini can watch YouTube links. Paste the prompt there, then paste its reply below.</small>
+        <div class="field">
+          <label for="refReply">Gemini's reply</label>
+          <textarea id="refReply" rows="3" placeholder='{"seconds_per_panel": 4, …}'></textarea>
+        </div>
+        <button class="btn" id="refApply" type="button">Apply style</button>
+        <label class="drop small" id="refDrop">
+          <input type="file" id="refInput" accept="video/*" hidden />
+          <strong>Or upload the reference video file</strong>
+          <span>Measured on your computer: time per shot, motion, format.</span>
+        </label>
+        <p class="meta" id="refMeta"></p>
+      </section>
+
+      <section class="card">
         <h2><span class="num">3</span> Voiceover</h2>
-        <p class="hint-top">Using your own voice instead? Upload it here and panels sync to its pauses.</p>
+        <p class="hint-top">Already recorded the whole narration? Upload it here and panels sync to its pauses. To record panel by panel, use "🎙 Record my voice" in the AI studio.</p>
         <label class="drop small" id="voiceDrop">
           <input type="file" id="voiceInput" accept="audio/*,video/*" multiple hidden />
           <strong>Upload voiceover</strong>
@@ -142,7 +213,12 @@
         <button class="btn" id="resync" type="button" disabled>Re-sync to voice</button>
         <div class="field">
           <label for="optBase">Seconds per panel (no voiceover) <output id="optBaseOut"></output></label>
-          <input type="range" id="optBase" min="1" max="10" step="0.5" value="3.5" />
+          <input type="range" id="optBase" min="1" max="12" step="0.5" value="4.5" />
+        </div>
+        <div class="field">
+          <label for="optMinDur">Minimum time per panel <output id="optMinDurOut"></output></label>
+          <input type="range" id="optMinDur" min="1" max="10" step="0.5" value="3" />
+          <small>Panels never flash by faster than this, even with a quick voiceover.</small>
         </div>
       </section>
 
@@ -220,6 +296,11 @@
             </select>
           </div>
         </div>
+        <div class="field">
+          <label for="optMotion">Camera motion <output id="optMotionOut"></output></label>
+          <input type="range" id="optMotion" min="0" max="100" value="40" />
+          <small>How much panels zoom / shake. 0 = completely still.</small>
+        </div>
         <label class="check"><input type="checkbox" id="optShadow" checked /> Panel shadow</label>
         <label class="check"><input type="checkbox" id="optVignette" checked /> Soft vignette</label>
         <div class="field">
@@ -264,7 +345,12 @@
           <textarea id="ytTags" rows="2"></textarea>
         </div>
         <p class="meta" id="ytNiche"></p>
-        <button class="btn" id="aiMeta" type="button" disabled>Write title, description &amp; tags with AI</button>
+        <button class="btn auto-only" id="aiMeta" type="button" disabled>Write title, description &amp; tags with AI</button>
+        <div class="btn-row">
+          <button class="btn free-only" id="freeMetaCopy" type="button" disabled>Copy AI prompt</button>
+          <button class="btn" id="templateMeta" type="button" disabled>Make free (template)</button>
+        </div>
+        <small class="free-only hint">Paste the AI chat's reply into box 3 in the AI studio and press Import; it fills these fields.</small>
         <div class="thumb-wrap" id="thumbWrap" hidden>
           <canvas id="thumbCanvas" width="1280" height="720"></canvas>
           <div class="btn-row">
@@ -350,6 +436,10 @@
   <script src="js/memes.js"></script>
   <script src="js/music.js"></script>
   <script src="js/youtube.js"></script>
+  <script src="js/free.js"></script>
+  <script src="js/recorder.js"></script>
+  <script src="js/reference.js"></script>
+  <script src="js/puter-ai.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

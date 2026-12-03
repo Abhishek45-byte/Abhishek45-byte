@@ -11,7 +11,7 @@ Nothing is uploaded to a server: images, voiceover and the finished video stay o
 
    | Panel looks like | Camera | Filter | Transition |
    |---|---|---|---|
-   | Tall (long vertical panel) | Scrolls down through it | — | Crossfade |
+   | Tall (long vertical panel) | Slow zoom (whole panel) | — | Crossfade |
    | Wide panel (in 9:16 Shorts mode) | Pans left / right | — | — |
    | Lots of action lines and contrast | Impact punch + shake | — | White flash |
    | Lots of red | Tension shake | Rage (red pulse) | — |
@@ -27,12 +27,58 @@ Nothing is uploaded to a server: images, voiceover and the finished video stay o
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
 
+## Free AI with Puter (default mode)
+
+The AI studio starts in **Free AI with Puter** mode. It uses [Puter.js](https://developer.puter.com), so you don't need any API key:
+
+- **One click:** **✨ Auto-make video** writes the script (the AI looks at your panels, 8 at a time), makes the AI voiceover, and writes the YouTube title, description and tags.
+- **Sign-in:** the first time, a Puter window asks you to sign in or make a free Puter account.
+- **Who pays:** AI usage counts against that Puter account's free allowance. When the allowance runs out, Puter asks for payment, or you can use the copy-paste mode.
+- **AI model:** chosen from the list Puter offers. Claude Sonnet is picked first if available, then Gemini, then GPT.
+- **Voice:** OpenAI, ElevenLabs, Amazon Polly (Hindi voice *Kajal*) or Gemini, all through Puter.
+- **Must be online:** works on GitHub Pages or http://localhost, not when `index.html` is opened as a file.
+
+## Reference video (copy a style you like)
+
+- **YouTube link:** paste the link and press **Copy prompt for Gemini**, then paste the prompt into gemini.google.com (Gemini can watch YouTube links). Paste its reply into the app and press **Apply style**. The app sets:
+  - seconds per panel and the minimum time per panel
+  - narration style and how the video opens (used when writing the script)
+  - language
+  - camera motion
+  - which transitions are used
+  - how often memes appear
+  - music mood and volume
+  - 16:9 or 9:16
+- **Video file:** upload the reference video instead. The app measures the first 8 minutes on your computer: how long each shot lasts, how much the picture moves, and the format.
+
+Only the style is copied, never the other video's script or footage. A web page cannot download YouTube videos itself, which is why the link goes through Gemini.
+
+## Pace and motion
+
+- **Minimum time per panel** (Voiceover section, default 3 s): no panel flashes by faster than this, even with a quick voiceover.
+- **Camera motion** (Video section, 0–100): how much panels zoom or shake; 0 keeps them completely still.
+- Up/down scrolling on tall panels was removed. Tall panels now show whole, with a slow zoom.
+
+## Free mode (no API key)
+
+The AI studio opens in **Free** mode:
+
+1. **Download panel sheets:** numbered images of your panels, 9 per sheet.
+2. **Copy the prompt** and paste it into a free AI chat (chatgpt.com, gemini.google.com or claude.ai) with the sheets attached. If there are too many sheets for one message, send them in parts; the panel numbers keep everything in order.
+3. **Paste the AI's reply** into box 3 and press **Import**. Each panel gets its line, mood and meme. You can paste several replies, and the app lists any panels that are still missing.
+4. **🎙 Record my voice:** a teleprompter shows each panel and its line, and you read it. Space records, and pressing Space again stops and moves to the next panel. Silence at the start and end is cut. Each panel stays on screen exactly as long as you speak. It is your real voice and needs no key.
+5. **YouTube details:**
+   - **Make free (template)** fills the title, description (with timestamps) and tags without any AI.
+   - **Copy AI prompt** gives the chat a prompt for better ones; paste the reply into box 3.
+
+Free chat apps have their own daily limits on messages and images. There is no free AI voice that works in the browser for Hindi, so the free voice option is your own recording. You can also mix: record some panels yourself and let an AI voice do the rest. It only voices the panels you didn't record.
+
 ## AI studio (script, voice, memes, music, YouTube)
 
 Press **✨ Auto-make video** after uploading the chapter. It runs these steps; each also has its own button:
 
 1. **AI script:** Claude (`claude-opus-5-5`) looks at every panel, 14 at a time, keeping track of the story so far. It writes the narration for each panel in Hinglish, Hindi or English. It also tags each panel with a mood and, for funny or shocking moments, a meme reaction. You can edit any line in the panel list. Before it runs, the app shows the estimated Claude cost (roughly $0.07 for 8 panels, about $7 for 800). If Claude declines a request, the API automatically retries it on a fallback model (`fallbacks: "default"`).
-2. **AI voiceover:** every panel's line is spoken by ElevenLabs (`eleven_multilingual_v2`, handles Hindi) or OpenAI (`gpt-4o-mini-tts`). Because each panel has its own clip, panel changes line up exactly with the voice. The pauses between lines vary slightly with the mood. After you edit a line, only the changed panels are voiced again. The finished voice track can be downloaded as WAV.
+2. **AI voiceover:** every panel's line is spoken by ElevenLabs (`eleven_multilingual_v2`, handles Hindi), OpenAI (`gpt-4o-mini-tts`) or Cartesia (`sonic-3.6`). Because each panel has its own clip, panel changes line up exactly with the voice. The pauses between lines vary slightly with the mood. After you edit a line, only the changed panels are voiced again. The finished voice track can be downloaded as WAV.
 3. **Memes:** reaction stickers (😱 WHAT?!, 😂 LOL, 💀, 🔥 …) pop in with a sound effect at the moments Claude marked. Without a script, they are placed from the panel effects. The stickers and sounds are made in code, so there is nothing to license. Add your own meme images named after the reaction (`shock.png`, `laugh-2.jpg`…) and those are used instead.
 4. **Automatic music:** the video is split into mood sections (calm / sad / mystery / tense / epic). Each section gets a loop synthesised in the browser, with crossfades between sections, and the music gets quieter while the narrator speaks. It contains no copyrighted tracks, so it should not trigger Content ID music claims.
 5. **YouTube metadata:** Claude writes the title, a 1500–3000 character description with timestamped chapters, tags, hashtags, the channel niche, and the thumbnail text. A 1280×720 thumbnail is made from the most striking panel.
@@ -43,7 +89,7 @@ Press **✨ Auto-make video** after uploading the chapter. It runs these steps; 
 | What | Where to get it | Used for |
 |---|---|---|
 | Claude API key | console.anthropic.com → API keys | script + description |
-| ElevenLabs **or** OpenAI API key | elevenlabs.io / platform.openai.com | AI voice |
+| ElevenLabs, OpenAI **or** Cartesia API key | elevenlabs.io / platform.openai.com / play.cartesia.ai | AI voice |
 | Google OAuth client ID | console.cloud.google.com (steps in the app's YouTube section) | YouTube upload |
 
 Keys are typed into the page and saved only in your browser's local storage. They are not in the code and are not sent anywhere except to that service. Don't use this on a shared computer, and don't put keys into the repository.
@@ -96,7 +142,12 @@ js/render.js        frame renderer (shared by preview and export)
 js/timeline.js      waveform timeline with draggable panel changes
 js/export.js        MP4 export (WebCodecs + mp4-muxer), WebM fallback
 js/ai.js            Claude: script from panel images, YouTube metadata
-js/tts.js           AI voiceover (ElevenLabs / OpenAI), per-panel clips
+js/tts.js           AI voiceover (ElevenLabs / OpenAI / Cartesia), per-panel clips
+js/free.js          free mode: panel sheets, chat prompts, reply import, template metadata
+js/recorder.js      teleprompter voice recorder (per-panel clips)
+js/reference.js     style from a reference video (Gemini prompt, or measuring a video file)
+js/puter-ai.js      free AI through Puter.js: script, voice, YouTube text
+vendor/puter.js           Puter.js 2.6.5 from npm @heyputer/puter.js (Apache-2.0), bundled for the browser
 js/memes.js         reaction stickers, your meme images, sound effects
 js/music.js         mood sections + synthesised background music
 js/youtube.js       Google sign-in, resumable upload, thumbnail

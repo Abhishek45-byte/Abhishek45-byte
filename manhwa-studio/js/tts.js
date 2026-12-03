@@ -9,6 +9,7 @@
   MS.TTS_PROVIDERS = {
     elevenlabs: 'ElevenLabs',
     openai: 'OpenAI',
+    cartesia: 'Cartesia',
   };
 
   async function synthElevenLabs(cfg, text, prev, next, signal) {
@@ -48,6 +49,26 @@
     return res.arrayBuffer();
   }
 
+  async function synthCartesia(cfg, text, prev, next, signal) {
+    const body = {
+      model_id: cfg.model || 'sonic-3.6',
+      transcript: text,
+      voice: cfg.voice || '4877b818-c7fe-4c89-b1cf-eadf8e23da72',
+      output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 44100 },
+      generation_config: { speed: 1, volume: 1 },
+    };
+    if (cfg.language === 'hindi') body.language = 'hi';
+    else if (cfg.language === 'english') body.language = 'en';
+    const res = await fetch('https://api.cartesia.ai/tts/bytes', {
+      method: 'POST',
+      signal,
+      headers: { 'Cartesia-Version': '2026-08-14', 'X-API-Key': cfg.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw httpError('Cartesia', res, await res.text().catch(() => ''));
+    return res.arrayBuffer();
+  }
+
   function httpError(name, res, body) {
     const e = new Error(
       res.status === 401 ? `${name} API key is not valid.` :
@@ -59,7 +80,8 @@
   }
 
   async function synth(cfg, text, prev, next, signal) {
-    const fn = cfg.provider === 'openai' ? synthOpenAI : synthElevenLabs;
+    if (cfg.provider === 'puter') return MS.Puter.speak(text, cfg);
+    const fn = cfg.provider === 'openai' ? synthOpenAI : cfg.provider === 'cartesia' ? synthCartesia : synthElevenLabs;
     for (let attempt = 0; ; attempt++) {
       try {
         return await fn(cfg, text, prev, next, signal);
@@ -99,7 +121,7 @@
    * cfg: { provider, key, voice, model, instructions }
    */
   MS.voiceAllPanels = async function (panels, cfg, onProgress, signal) {
-    if (!cfg.key) throw new Error('Add your voice API key first.');
+    if (!cfg.key && cfg.provider !== 'puter') throw new Error('Add your voice API key first.');
     const todo = panels.map((p, i) => i).filter((i) => panels[i].narration && (!panels[i].clip || panels[i].clipText !== panels[i].narration));
     let done = 0;
     const worker = async () => {
@@ -130,7 +152,7 @@
    * Join the panel clips into one voice track. Panels without a clip get a short
    * silent hold. Sets p.aiDur and returns a voice object like decodeVoiceFiles().
    */
-  MS.buildAiVoiceTrack = function (panels) {
+  MS.buildAiVoiceTrack = function (panels, minDur = 1.2) {
     const sr = MS.SAMPLE_RATE;
     const lead = Math.round(0.12 * sr);
     let len = 0;
@@ -138,7 +160,7 @@
       const clip = p.clip && p.clipText === p.narration ? p.clip : null;
       const hold = clip ? 0 : Math.round((p.narration ? 2.2 : 1.6) * sr);
       const body = clip ? clip.length : hold;
-      const n = Math.max(Math.round(1.2 * sr), lead + body + Math.round(gapAfter(p, i) * sr));
+      const n = Math.max(Math.round(Math.max(1.2, minDur) * sr), lead + body + Math.round(gapAfter(p, i) * sr));
       const at = len;
       len += n;
       return { clip, at, n };

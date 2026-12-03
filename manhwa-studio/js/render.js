@@ -56,7 +56,8 @@
   }
 
   /** Where the panel is drawn at local time lt. */
-  function panelRect(p, pw, ph, W, H, lt, d) {
+  /** m = motion strength (0 = still, 1 = normal, 2 = strong). */
+  function panelRect(p, pw, ph, W, H, lt, d, m = 1) {
     const portrait = H > W;
     const margin = 0.92;
     const fit = Math.min((W * margin) / pw, (H * margin) / ph);
@@ -67,16 +68,6 @@
     const U = Math.min(W, H);
 
     switch (p.motion) {
-      case 'pan-down':
-      case 'pan-up': {
-        s = Math.max(fit, (W * (portrait ? 0.94 : 0.58)) / pw);
-        const dh = ph * s;
-        if (dh > H * margin) {
-          const top = H * 0.04 + dh / 2, bottom = H * 0.96 - dh / 2;
-          cy = lerp(top, bottom, p.motion === 'pan-down' ? e : 1 - e);
-        } else s *= lerp(1, 1.08, e);
-        break;
-      }
       case 'pan-right':
       case 'pan-left': {
         s = Math.max(fit, (H * (portrait ? 0.62 : 0.92)) / ph);
@@ -87,24 +78,26 @@
         } else s *= lerp(1, 1.08, e);
         break;
       }
-      case 'zoom-in': s = fit * lerp(1.0, 1.08, e); break;
-      case 'zoom-out': s = fit * lerp(1.08, 1.0, e); break;
+      case 'pan-down': // old projects: up/down scrolling was removed, use a gentle zoom
+      case 'pan-up':
+      case 'zoom-in': s = fit * (1 + 0.08 * m * e); break;
+      case 'zoom-out': s = fit * (1 + 0.08 * m * (1 - e)); break;
       case 'drift':
-        s = fit * lerp(1.03, 1.07, e);
-        cx += lerp(-1, 1, e) * W * 0.015;
-        cy += lerp(-1, 1, e) * H * 0.01;
+        s = fit * (1 + 0.035 * m + 0.035 * m * e);
+        cx += lerp(-1, 1, e) * W * 0.015 * m;
+        cy += lerp(-1, 1, e) * H * 0.01 * m;
         break;
       case 'impact': {
         const k = Math.exp(-lt * 6.5);
-        s = fit * (lerp(1.02, 1.09, e) + 0.28 * k);
-        const amp = U * 0.022 * Math.exp(-lt * 4.5);
+        s = fit * (1 + (0.02 + 0.07 * e) * m + 0.28 * k * m);
+        const amp = U * 0.022 * Math.exp(-lt * 4.5) * m;
         ox = noise(seed, lt) * amp;
         oy = noise(seed + 9, lt) * amp;
         break;
       }
       case 'shake': {
-        s = fit * lerp(1.02, 1.07, e);
-        const amp = U * 0.0045;
+        s = fit * (1 + (0.02 + 0.05 * e) * m);
+        const amp = U * 0.0045 * m;
         ox = noise(seed, lt * 0.8) * amp;
         oy = noise(seed + 4, lt * 0.8) * amp;
         break;
@@ -148,7 +141,7 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    const r = panelRect(p, img.width, img.height, W, H, lt, p.dur);
+    const r = panelRect(p, img.width, img.height, W, H, lt, p.dur, st.motion != null ? st.motion : 1);
 
     // drop shadow
     if (st.shadow) {
