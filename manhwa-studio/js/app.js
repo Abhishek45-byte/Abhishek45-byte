@@ -461,7 +461,7 @@
     document.body.classList.toggle('tts-custom', v === 'custom');
     document.body.classList.toggle('tts-clonable', v === 'elevenlabs' || v === 'cartesia');
     $('ttsHelp').textContent = v === 'custom'
-      ? 'In Kaggle (Internet on), after your model cells, run:  !wget -q -O voice_server.py https://abhishek45-byte.github.io/Abhishek45-byte/manhwa-studio/tools/voice_server.py  then  %run -i voice_server.py  and paste the https://…trycloudflare.com/tts link it prints here.'
+      ? 'In a Kaggle cell (Internet on) run the 2 lines from the README (wget voice_server.py, then %run -i voice_server.py). Paste here ONLY the link it prints, ending in .trycloudflare.com/tts.'
       : v === 'openai'
       ? 'OpenAI voices: onyx, ash, ballad, coral, echo, fable, nova, sage, shimmer, verse.'
       : v === 'cartesia'

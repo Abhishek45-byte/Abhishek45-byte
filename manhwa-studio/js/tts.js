@@ -20,6 +20,9 @@
    */
   async function synthCustom(cfg, text, prev, next, signal) {
     if (!cfg.url) throw Object.assign(new Error('Add your voice server URL first.'), { status: 400 });
+    if (/github\.io|githubusercontent|\.py(\?|$)/i.test(cfg.url)) {
+      throw Object.assign(new Error('That is the link for DOWNLOADING voice_server.py into Kaggle, not the server. Run the cell in Kaggle and paste the https://….trycloudflare.com/tts link it prints.'), { status: 400 });
+    }
     if (/xxxx/i.test(cfg.url)) {
       throw Object.assign(new Error('That is the example link. Run the voice_server cell in Kaggle and copy the real https://….trycloudflare.com/tts link it prints.'), { status: 400 });
     }
