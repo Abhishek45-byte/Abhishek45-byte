@@ -48,7 +48,12 @@ Voice step → **Voice: My voice clone (my server)**. Every panel's line is sent
 
 1. Open your Kaggle notebook. In Settings, turn **Internet on** (this needs a phone-verified account) and pick a GPU if your model needs one.
 2. Run your usual cells that load the voice-clone model.
-3. Download **voice_server.py** (button in the app, or `tools/voice_server.py`), paste it into a new cell, and run it.
+3. In a new cell, run these two lines (or paste the whole of `tools/voice_server.py` into a cell):
+   ```
+   !wget -q -O voice_server.py https://abhishek45-byte.github.io/Abhishek45-byte/manhwa-studio/tools/voice_server.py
+   %run -i voice_server.py
+   ```
+   - **Any voice clone:** define `def my_tts(text, language): ...` in your notebook first. It can return WAV/MP3 bytes, a file path, or samples (24 kHz by default; set `MY_TTS_SAMPLE_RATE`).
    - **Coqui XTTS v2:** if your notebook made `tts = TTS(...xtts_v2...)`, just set `SPEAKER_WAV` to your voice sample.
    - **Any other model:** edit `synthesize(text, language)` so it returns WAV or MP3 bytes. `numpy_to_wav()` is included.
 4. The cell prints a link like `https://xxxx.trycloudflare.com/tts`. It is a free Cloudflare tunnel and needs no account. Paste it into **Voice server URL**, press **▶ Test my voice**, then **Make voiceover**.

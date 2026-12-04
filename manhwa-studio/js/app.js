@@ -460,7 +460,7 @@
     const v = $('ttsProvider').value;
     document.body.classList.toggle('tts-custom', v === 'custom');
     $('ttsHelp').textContent = v === 'custom'
-      ? 'Paste tools/voice_server.py into a cell of your Kaggle notebook (after the cells that load your voice clone) and run it. Copy the https://…trycloudflare.com/tts link it prints here, then press Test.'
+      ? 'In Kaggle (Internet on), after your model cells, run:  !wget -q -O voice_server.py https://abhishek45-byte.github.io/Abhishek45-byte/manhwa-studio/tools/voice_server.py  then  %run -i voice_server.py  and paste the https://…trycloudflare.com/tts link it prints here.'
       : v === 'openai'
       ? 'OpenAI voices: onyx, ash, ballad, coral, echo, fable, nova, sage, shimmer, verse.'
       : v === 'cartesia'
