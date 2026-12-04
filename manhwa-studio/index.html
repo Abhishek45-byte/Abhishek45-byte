@@ -244,6 +244,11 @@
             <label for="optBase">Seconds per panel without a voice <output id="optBaseOut"></output></label>
             <input type="range" id="optBase" min="1" max="12" step="0.5" value="4.5" />
           </div>
+          <div class="field">
+            <label for="optTarget">Video length (optional)</label>
+            <input type="text" id="optTarget" placeholder="e.g. 23:40  (empty = as long as the voice)" inputmode="numeric" />
+            <small id="optTargetMeta">Panels hold a little longer after each line so the video ends at this length. The voice itself is not slowed down.</small>
+          </div>
         </section>
       </div>
 

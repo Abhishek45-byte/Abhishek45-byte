@@ -20,6 +20,9 @@
    */
   async function synthCustom(cfg, text, prev, next, signal) {
     if (!cfg.url) throw Object.assign(new Error('Add your voice server URL first.'), { status: 400 });
+    if (/github\.io|githubusercontent|\.py(\?|$)/i.test(cfg.url)) {
+      throw Object.assign(new Error('That is the link for DOWNLOADING voice_server.py into Kaggle, not the server. Run the cell in Kaggle and paste the https://….trycloudflare.com/tts link it prints.'), { status: 400 });
+    }
     if (/xxxx/i.test(cfg.url)) {
       throw Object.assign(new Error('That is the example link. Run the voice_server cell in Kaggle and copy the real https://….trycloudflare.com/tts link it prints.'), { status: 400 });
     }
@@ -204,19 +207,32 @@
    * Join the panel clips into one voice track. Panels without a clip get a short
    * silent hold. Sets p.aiDur and returns a voice object like decodeVoiceFiles().
    */
-  MS.buildAiVoiceTrack = function (panels, minDur = 1.2) {
+  MS.buildAiVoiceTrack = function (panels, minDur = 1.2, targetSec = 0) {
     const sr = MS.SAMPLE_RATE;
     const lead = Math.round(0.12 * sr);
-    let len = 0;
     const plan = panels.map((p, i) => {
       const clip = p.clip && p.clipText === p.narration ? p.clip : null;
       const hold = clip ? 0 : Math.round((p.narration ? 2.2 : 1.6) * sr);
       const body = clip ? clip.length : hold;
       const n = Math.max(Math.round(Math.max(1.2, minDur) * sr), lead + body + Math.round(gapAfter(p, i) * sr));
-      const at = len;
-      len += n;
-      return { clip, at, n };
+      return { clip, n };
     });
+    // Target length: spread the extra time as a longer hold after each line,
+    // more on busy / tall panels (their time weight). Voice speed is unchanged.
+    const natural = plan.reduce((a, x) => a + x.n, 0);
+    const want = Math.round((targetSec || 0) * sr);
+    if (want > natural) {
+      const w = panels.map((p) => Math.max(0.2, +p.weight || 1));
+      const wsum = w.reduce((a, b) => a + b, 0);
+      let given = 0;
+      plan.forEach((x, i) => {
+        const add = i === plan.length - 1 ? want - natural - given : Math.round(((want - natural) * w[i]) / wsum);
+        x.n += add;
+        given += add;
+      });
+    }
+    let len = 0;
+    plan.forEach((x) => { x.at = len; len += x.n; });
     const data = new Int16Array(len);
     plan.forEach(({ clip, at, n }, i) => {
       if (clip) data.set(clip.subarray(0, Math.min(clip.length, n - lead)), at + lead);
@@ -224,6 +240,7 @@
     });
     const wav = makeWav(data, sr);
     return {
+      natural: natural / sr,
       data,
       sampleRate: sr,
       length: len,
