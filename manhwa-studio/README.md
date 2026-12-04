@@ -8,7 +8,7 @@ Nothing is uploaded to a server: images, voiceover and the finished video stay o
 The left side shows one step at a time; the steps are also at the top, and **Next ▶** moves on:
 
 1. **Chapter:** upload the images. Panels are found and cropped, and you can check them in the panel list (Merge, Split, Delete).
-2. **Script:** an AI writes it (free with Puter, free copy-paste, or with your own API keys), or you paste your own.
+2. **Script:** an AI writes it (free copy-paste with a chat app, or automatically with your own API keys), or you paste your own.
 3. **Voice:** an AI voice, your own voice recorded panel by panel, or an uploaded voiceover. Also the minimum time per panel.
 4. **Style:** subtitles, camera motion, background, watermark, music, and copying the style of another video.
 5. **Export:** 16:9 or 9:16, from 720p up to 4K.
@@ -50,18 +50,9 @@ AI studio → **📝 Use my own script**: paste the script or upload a `.txt` fi
 - **One paragraph or line per panel:** used when the number of paragraphs or lines is about the same as the number of panels.
 - **Plain text:** split into sentences and spread over the panels in order. Busy and tall panels get a little more.
 
+**With an uploaded voiceover, panels follow what is being read.** When the panels have a script, each panel gets the share of *speaking* time that its line needs (pauses don't count). The panel change then lands on the pause right after that line is spoken.
+
 After that, make the AI voiceover or record your own voice. **✨ Auto-make** keeps your script and only adds the voice and the YouTube text. **Write script** asks before it replaces your script.
-
-## Free AI with Puter (default mode)
-
-The AI studio starts in **Free AI with Puter** mode. It uses [Puter.js](https://developer.puter.com), so you don't need any API key:
-
-- **One click:** **✨ Auto-make video** writes the script (the AI looks at your panels, 8 at a time), makes the AI voiceover, and writes the YouTube title, description and tags.
-- **Sign-in:** the first time, a Puter window asks you to sign in or make a free Puter account.
-- **Who pays:** AI usage counts against that Puter account's free allowance. When the allowance runs out, Puter asks for payment, or you can use the copy-paste mode.
-- **AI model:** chosen from the list Puter offers. Claude Sonnet is picked first if available, then Gemini, then GPT.
-- **Voice:** OpenAI, ElevenLabs, Amazon Polly (Hindi voice *Kajal*) or Gemini, all through Puter.
-- **Must be online:** works on GitHub Pages or http://localhost, not when `index.html` is opened as a file.
 
 ## Reference video (copy a style you like)
 
@@ -85,7 +76,7 @@ Only the style is copied, never the other video's script or footage. A web page 
 
 ## Free mode (no API key)
 
-The AI studio opens in **Free** mode:
+The Script step opens in **free copy-paste** mode:
 
 1. **Download panel sheets:** numbered images of your panels, 9 per sheet.
 2. **Copy the prompt** and paste it into a free AI chat (chatgpt.com, gemini.google.com or claude.ai) with the sheets attached. If there are too many sheets for one message, send them in parts; the panel numbers keep everything in order.
@@ -169,8 +160,6 @@ js/tts.js           AI voiceover (ElevenLabs / OpenAI / Cartesia), per-panel cli
 js/free.js          free mode: panel sheets, chat prompts, reply import, template metadata
 js/recorder.js      teleprompter voice recorder (per-panel clips)
 js/reference.js     style from a reference video (Gemini prompt, or measuring a video file)
-js/puter-ai.js      free AI through Puter.js: script, voice, YouTube text
-vendor/puter.js           Puter.js 2.6.5 from npm @heyputer/puter.js (Apache-2.0), bundled for the browser
 js/captions.js      subtitles: narration cut into short timed chunks
 js/music.js         mood sections + synthesised background music
 js/youtube.js       Google sign-in, resumable upload, thumbnail

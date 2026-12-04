@@ -76,7 +76,6 @@
           <div class="field">
             <label for="aiMode">Who writes the script?</label>
             <select id="aiMode">
-              <option value="puter">AI, free with Puter (sign in, no key)</option>
               <option value="free">AI, free copy-paste (ChatGPT / Gemini chat)</option>
               <option value="api">AI, with my own API keys (paid)</option>
             </select>
@@ -102,13 +101,6 @@
           <div class="field">
             <label for="aiContext">Notes for the AI (optional)</label>
             <textarea id="aiContext" rows="2" placeholder="Chapter range, main character names, what happened before…"></textarea>
-          </div>
-          <div class="puter-only">
-            <div class="field">
-              <label for="puterModel">AI model (reads the panels)</label>
-              <select id="puterModel"><option value="">Loading models…</option></select>
-            </div>
-            <p class="meta" id="puterUser"></p>
           </div>
           <div class="field api-only">
             <label for="aiKey">Claude API key</label>
@@ -155,24 +147,6 @@
       <div class="step" data-step="3">
         <section class="card">
           <h2><span class="num">3</span> AI voice</h2>
-          <div class="puter-only">
-            <div class="row2">
-              <div class="field">
-                <label for="puterVoiceProvider">Voice service</label>
-                <select id="puterVoiceProvider">
-                  <option value="openai">OpenAI voice</option>
-                  <option value="elevenlabs">ElevenLabs voice</option>
-                  <option value="aws-polly">Amazon Polly (Hindi female)</option>
-                  <option value="gemini">Gemini voice</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="puterVoice">Voice</label>
-                <input type="text" id="puterVoice" placeholder="onyx" />
-              </div>
-            </div>
-            <small class="hint" id="puterVoiceHelp"></small>
-          </div>
           <div class="api-only">
             <div class="row2">
               <div class="field">
@@ -195,7 +169,7 @@
             </div>
             <p class="meta" id="aiNote">Keys are saved only in this browser.</p>
           </div>
-          <p class="hint-top free-only">AI voice needs the Puter or API-key mode (Script step). In free copy-paste mode, record your own voice below.</p>
+          <p class="hint-top free-only">AI voice needs the API-key mode (Script step). In free copy-paste mode, record your own voice below.</p>
           <button class="btn primary auto-only" id="aiVoice" type="button" disabled>Make AI voiceover</button>
           <p class="meta" id="voiceMeta"></p>
         </section>
@@ -508,7 +482,6 @@
   <script src="js/free.js"></script>
   <script src="js/recorder.js"></script>
   <script src="js/reference.js"></script>
-  <script src="js/puter-ai.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

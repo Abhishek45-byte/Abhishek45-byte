@@ -180,14 +180,33 @@
     cands.sort((a, b) => a.t - b.t);
     const C = cands.length;
 
-    // targets from cumulative weights over the speech region
+    // Targets. Either given (e.g. from speech recognition), or from the
+    // cumulative weights measured in SPEAKING time, not clock time: the k-th
+    // panel change falls where the narrator has spoken the first k panels'
+    // share of all speech (pauses don't count), i.e. at the pause after it.
     const s0 = Math.min(pa.speechStart, total * 0.2), s1 = Math.max(pa.speechEnd, total * 0.8);
     const wsum = weights.reduce((a, b) => a + b, 0);
     const targets = new Float64Array(N - 1);
-    let acc = 0;
-    for (let k = 0; k < N - 1; k++) {
-      acc += weights[k];
-      targets[k] = s0 + (s1 - s0) * (acc / wsum);
+    if (opts.targets && opts.targets.length === N - 1) {
+      for (let k = 0; k < N - 1; k++) targets[k] = opts.targets[k];
+    } else if (pa.speech && pa.speech.length) {
+      const sp = pa.speech;
+      let totalSpeech = 0;
+      for (let f = 0; f < sp.length; f++) totalSpeech += sp[f];
+      let acc = 0, f = 0, spoken = 0;
+      for (let k = 0; k < N - 1; k++) {
+        acc += weights[k];
+        const want = (totalSpeech * acc) / wsum;
+        while (f < sp.length && spoken + sp[f] <= want) { spoken += sp[f]; f++; }
+        // f is the frame where the share is reached; move to the end of that word / into the pause
+        targets[k] = Math.min(total, f * FRAME);
+      }
+    } else {
+      let acc = 0;
+      for (let k = 0; k < N - 1; k++) {
+        acc += weights[k];
+        targets[k] = s0 + (s1 - s0) * (acc / wsum);
+      }
     }
 
     // candidate window [lo, hi) for each cut

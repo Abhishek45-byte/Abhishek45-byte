@@ -196,8 +196,15 @@
       if (state.aiDirty || P.some((p) => p.aiDur == null)) rebuildAiVoice();
       durs = P.map((p) => p.aiDur);
     } else if (state.voice) {
-      const weights = P.map((p) => Math.max(0.1, +p.weight || 1));
-      durs = MS.syncToVoice(weights, state.voice.duration, state.pa, { pausePriority: +$('optPausePri').value / 100, minDur: +$('optMinDur').value });
+      // with a script, each panel gets the share of speaking time its line needs
+      const scripted = P.filter((p) => p.narration).length >= P.length * 0.6;
+      const avgLen = scripted ? P.reduce((a, p) => a + (p.narration || '').length, 0) / P.length : 0;
+      const weights = P.map((p) => (scripted ? Math.max(avgLen * 0.15, (p.narration || '').length + 8) : Math.max(0.1, +p.weight || 1)));
+      durs = MS.syncToVoice(weights, state.voice.duration, state.pa, {
+        pausePriority: +$('optPausePri').value / 100,
+        minDur: +$('optMinDur').value,
+        targets: state.voiceTargets && state.voiceTargets.length === P.length - 1 ? state.voiceTargets : null,
+      });
     } else {
       const weights = P.map((p) => Math.max(0.1, +p.weight || 1) * (p.narration ? 0.6 + p.narration.length / 90 : 1));
       durs = MS.durationsFromWeights(weights, +$('optBase').value).map((d) => Math.max(+$('optMinDur').value, d));
@@ -436,14 +443,9 @@
       title: $('aiSeries').value.trim(),
       context: $('aiContext').value.trim(),
       channel: MS.YT.channel && MS.YT.channel.title,
-      model: $('puterModel').value,
     };
   }
-  const isPuter = () => $('aiMode').value === 'puter';
   function ttsSettings() {
-    if (isPuter()) {
-      return { provider: 'puter', puterProvider: $('puterVoiceProvider').value, voice: $('puterVoice').value.trim(), language: $('aiLang').value };
-    }
     return { provider: $('ttsProvider').value, key: $('ttsKey').value.trim(), voice: $('ttsVoice').value.trim(), language: $('aiLang').value };
   }
   function ttsHelp() {
@@ -467,23 +469,11 @@
     const P = state.panels;
     if (!P.length) return;
     const s = aiSettings();
-    const puterMode = isPuter();
     // keep the user's own script: Auto-make only adds the voice and YouTube text
     if (kind === 'all' && state.ownScript) kind = 'voice+meta';
     if (kind === 'script' && state.ownScript && !confirm('This replaces your own script with an AI-written one. Continue?')) return;
-    if (puterMode) {
-      // sign in first, while we still have the click (the Puter popup needs it)
-      try {
-        aiProgress(0, 'Connecting to Puter…');
-        await MS.Puter.ensureSignedIn();
-        showPuterUser();
-      } catch (e) {
-        aiProgress(0, 'Puter: ' + e.message);
-        return;
-      }
-    }
-    if (!puterMode && (kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
-    if (!puterMode && (kind === 'script' || kind === 'all')) {
+    if ((kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
+    if (kind === 'script' || kind === 'all') {
       const cost = MS.estimateScriptCost(P.length);
       if (!confirm(`Claude will read ${P.length} panels and write the script.\nEstimated Claude cost: about $${cost.toFixed(2)} (charged to your API key).\n\nContinue?`)) return;
     }
@@ -493,7 +483,7 @@
     pause();
     try {
       if (kind === 'script' || kind === 'all') {
-        await (puterMode ? MS.writeScriptPuter : MS.writeScript)(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
+        await MS.writeScript(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
         state.scripted = true;
         state.ownScript = false;
         if (state.voice && state.voice.ai) state.aiDirty = true;
@@ -503,7 +493,7 @@
       }
       if (kind === 'voice' || kind === 'all' || kind === 'voice+meta') {
         const t = ttsSettings();
-        if (!t.key && t.provider !== 'puter') {
+        if (!t.key) {
           aiProgress(1, kind === 'all' ? 'Script ready. Add a voice API key (AI voice section) to make the voiceover.' : 'Add your voice API key first (AI voice section).');
           if (kind === 'voice') return;
         } else {
@@ -523,7 +513,7 @@
       aiProgress(1, kind === 'all' || kind === 'voice+meta' ? 'Done! Preview it, then Export. Upload to YouTube after export.' : 'Done');
     } catch (e) {
       console.error(e);
-      aiProgress(0, e && e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + (MS.Puter ? MS.Puter.errText(e) : e.message || e));
+      aiProgress(0, e && e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + ((e && e.message) || e));
     } finally {
       state.aiTask = null;
       markSteps();
@@ -531,7 +521,7 @@
   }
 
   async function writeMeta() {
-    await fillMeta(await (isPuter() ? MS.writeMetadataPuter : MS.writeMetadata)(proj, aiSettings()));
+    await fillMeta(await MS.writeMetadata(proj, aiSettings()));
   }
 
   async function fillMeta(meta) {
@@ -564,48 +554,8 @@
     const m = $('aiMode').value;
     document.body.classList.toggle('mode-free', m === 'free');
     document.body.classList.toggle('mode-api', m === 'api');
-    document.body.classList.toggle('mode-puter', m === 'puter');
-    if (m === 'puter') initPuter();
   }
 
-  let puterInit = null;
-  function initPuter() {
-    if (puterInit) return puterInit;
-    if (location.protocol === 'file:') {
-      // Puter cannot sign in from a page opened as a file (and shows a blocking notice)
-      $('puterModel').innerHTML = '<option value="">Default model</option>';
-      $('puterUser').textContent = 'Puter needs the website online (GitHub Pages) or on http://localhost; it cannot sign in when index.html is opened as a file.';
-      return Promise.resolve();
-    }
-    puterInit = (async () => {
-      try {
-        const ids = await MS.Puter.listModels();
-        const sel = $('puterModel');
-        const saved = store.get('puterModel');
-        sel.innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('') || '<option value="">Default model</option>';
-        if (saved && ids.includes(saved)) sel.value = saved;
-        showPuterUser();
-      } catch (e) {
-        console.warn('Puter not available:', e.message);
-        $('puterModel').innerHTML = '<option value="">Default model</option>';
-        $('puterUser').textContent = e.message;
-        puterInit = null;
-      }
-    })();
-    return puterInit;
-  }
-
-  async function showPuterUser() {
-    if (!MS.Puter.isSignedIn()) { $('puterUser').textContent = 'Not signed in yet: Puter asks when you press a button below.'; return; }
-    const name = await MS.Puter.userName();
-    $('puterUser').textContent = `Signed in to Puter${name ? ' as ' + name : ''}.`;
-  }
-
-  function puterVoiceHelp() {
-    const v = MS.PUTER_VOICES[$('puterVoiceProvider').value];
-    $('puterVoiceHelp').textContent = v ? v.help : '';
-    $('puterVoice').placeholder = (v && v.voice) || 'default';
-  }
 
   async function copyText(text, okMsg) {
     try {
@@ -1272,7 +1222,6 @@
   $('aiCancel').addEventListener('click', () => state.aiTask && state.aiTask.abort());
   $('ttsProvider').addEventListener('change', ttsHelp);
   $('aiMode').addEventListener('change', setMode);
-  $('puterVoiceProvider').addEventListener('change', puterVoiceHelp);
   $('freeSheets').addEventListener('click', downloadSheets);
   $('freeCopy').addEventListener('click', () => copyText(MS.freeScriptPrompt(proj, aiSettings()), 'Prompt copied. Paste it in the AI chat with the sheets attached.'));
   $('freeImport').addEventListener('click', importReply);
@@ -1289,7 +1238,7 @@
   });
   ttsHelp();
   // remember settings in this browser only
-  ['subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'puterVoiceProvider', 'puterVoice', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
     const el = $(id);
     const isBox = el.type === 'checkbox';
     const v = store.get(id);
@@ -1300,9 +1249,8 @@
     el.addEventListener('change', () => store.set(id, isBox ? (el.checked ? '1' : '0') : el.value));
   });
   ttsHelp();
+  if (!['free', 'api'].includes($('aiMode').value)) $('aiMode').value = 'free';
   if (store.get('aiMode') == null && $('aiKey').value) $('aiMode').value = 'api';
-  $('puterModel').addEventListener('change', () => store.set('puterModel', $('puterModel').value));
-  puterVoiceHelp();
   setMode();
   $('musicDrop').hidden = musicMode() !== 'file';
 

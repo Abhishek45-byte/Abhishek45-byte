@@ -222,9 +222,7 @@ input[type="password"], input[type="datetime-local"] {
 .voiced { color: var(--accent); font-weight: 600; }
 
 /* free mode */
-body.mode-free .api-only, body.mode-api .free-only,
-body.mode-puter .api-only, body.mode-puter .free-only,
-body:not(.mode-puter) .puter-only, body.mode-free .auto-only { display: none !important; }
+body.mode-free .api-only, body.mode-api .free-only, body.mode-free .auto-only { display: none !important; }
 .free-steps ol { padding-left: 0; margin: 8px 0 0; list-style: none; display: grid; gap: 10px; }
 .free-steps li { display: grid; gap: 4px; }
 .free-steps .btn { margin-top: 0; width: 100%; }
