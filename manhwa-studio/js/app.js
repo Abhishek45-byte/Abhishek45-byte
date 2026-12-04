@@ -169,7 +169,8 @@
   /* ---------------- timing ---------------- */
   function rebuildAiVoice() {
     if (state.voice && state.voice.parts) state.voice.parts.forEach((x) => x.url && URL.revokeObjectURL(x.url));
-    const V = MS.buildAiVoiceTrack(state.panels, +$('optMinDur').value);
+    const V = MS.buildAiVoiceTrack(state.panels, +$('optMinDur').value, targetSeconds());
+    showTargetNote(V.natural);
     V.parts.forEach((x) => (x.url = URL.createObjectURL(x.file)));
     state.voice = V;
     state.vPart = -1;
@@ -181,6 +182,29 @@
     const mic = count('mic'), clone = count('clone');
     const label = mic === voiced ? 'Your recorded voice' : clone === voiced ? 'Your voice clone' : mic || clone ? 'Mixed voices' : 'AI voiceover';
     $('voiceMeta').innerHTML = `<span class="voiced">${label}</span> · ${fmt(V.duration)} · ${voiced}/${state.panels.length} panels voiced · <a href="${V.parts[0].url}" download="voiceover.wav">download</a>`;
+  }
+
+  /** "23:40", "1:02:30" or "1420" → seconds (0 = no target). */
+  function targetSeconds() {
+    const v = ($('optTarget').value || '').trim();
+    if (!v) return 0;
+    const parts = v.split(/[:.]/).map((x) => +x);
+    if (parts.some((x) => isNaN(x))) return 0;
+    return parts.reduce((a, x) => a * 60 + x, 0);
+  }
+
+  function showTargetNote(naturalSec) {
+    const t = targetSeconds();
+    const el = $('optTargetMeta');
+    if (!t) { el.textContent = 'Panels hold a little longer after each line so the video ends at this length. The voice itself is not slowed down.'; return; }
+    if (state.voice && !state.voice.ai) { el.textContent = 'With an uploaded voiceover the video is as long as that recording, so this setting is not used.'; return; }
+    if (naturalSec && naturalSec > t + 0.5) {
+      el.textContent = `The voice alone needs ${fmt(naturalSec)}, which is longer than ${fmt(t)}. Shorten the script, or set a longer length.`;
+    } else if (naturalSec) {
+      el.textContent = `Voice ${fmt(naturalSec)} → video ${fmt(t)}: each panel holds about ${((t - naturalSec) / Math.max(1, state.panels.length)).toFixed(1)} s longer after its line.`;
+    } else {
+      el.textContent = `Video set to ${fmt(t)}.`;
+    }
   }
 
   function dropVoice() {
@@ -209,6 +233,12 @@
     } else {
       const weights = P.map((p) => Math.max(0.1, +p.weight || 1) * (p.narration ? 0.6 + p.narration.length / 90 : 1));
       durs = MS.durationsFromWeights(weights, +$('optBase').value).map((d) => Math.max(+$('optMinDur').value, d));
+      const t = targetSeconds();
+      if (t > 0) {
+        const sum = durs.reduce((a, b) => a + b, 0);
+        durs = durs.map((d) => (d * t) / sum);
+      }
+      showTargetNote(0);
     }
     P.forEach((p, i) => (p.dur = durs[i]));
     MS.layoutTimes(P);
@@ -1154,6 +1184,8 @@
   bindRange('optBase', (v) => v + 's', () => !state.voice && applyTiming());
   bindRange('optMusicVol', (v) => v + '%', rebuildEnvelope);
   bindRange('optMinDur', (v) => v + ' s', () => { state.aiDirty = true; applyTiming(); });
+  $('optTarget').addEventListener('change', () => { state.aiDirty = true; applyTiming(); store.set('optTarget', $('optTarget').value); });
+  if (store.get('optTarget')) $('optTarget').value = store.get('optTarget');
   bindRange('optMotion', (v) => (v === 0 ? 'still' : v + '%'));
   $('optMotion').addEventListener('input', () => { readStyle(); drawPreview(); });
   $('refCopy').addEventListener('click', () => {

@@ -14,6 +14,8 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 5. **Export:** 16:9 or 9:16, from 720p up to 4K.
 6. **YouTube:** title, description, tags, thumbnail and upload.
 
+**Video length:** in the Voice step under Timing, type a target such as `23:40`. Each panel then holds a little longer after its line, with more time on busy or tall panels, so the video ends at exactly that length. The voice is not slowed down. Without a voice, the panel times are scaled to fit. An uploaded voiceover keeps its own length.
+
 **Subtitles:** the narration is shown at the bottom in short chunks, timed to the voice. There are three styles (yellow, white, or white on a dark box) and three sizes.
 
 **Your work is saved in this browser:** the panel layout, script, effects and YouTube text are saved per chapter. Load the same chapter images again (even after closing the tab) and they come back. **Start fresh** clears them. Voice clips are not saved, because they are too big.
