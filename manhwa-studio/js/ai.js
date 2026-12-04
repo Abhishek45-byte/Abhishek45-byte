@@ -76,7 +76,13 @@ For each panel you are shown, write the narration that plays while that panel is
 
 Also for each panel:
 - mood: the feeling of the moment (used to pick background music and effects).
-`;
+- keep: true if the panel belongs in the video. ${o.highlights
+      ? 'Make the video ONLY the best parts: set keep=false (and narration "") for panels that add nothing: empty or near-empty panels, pure scenery or transitions, duplicates of the previous panel, tiny sound-effect or speech-bubble-only crops, and slow filler. Keep every panel needed to follow the story and every strong moment (reveals, fights, jokes, emotional beats). Usually 15-40% of panels are dropped.'
+      : 'Keep every panel (keep=true).'}
+${o.comedy
+      ? `
+Comedy: like a popular Hindi recap creator, add short punchlines and witty one-liners where they fit naturally, about one every 3-5 kept panels: relatable desi jokes, playful roasts of characters, funny comparisons ("system ne skill section mein likh diya None!", "court-martial baad mein dekh lenge, pehle zinda toh rahein!"). Punchlines go at the end of a panel's line. Never joke over truly tragic or serious moments; keep the story clear.`
+      : ''}`;
   }
 
   function scriptSchema() {
@@ -87,6 +93,7 @@ Also for each panel:
           panel: z.number().int(),
           narration: z.string(),
           mood: z.enum(MS.MOODS),
+          keep: z.boolean(),
         })
       ),
       story_so_far: z.string(),
@@ -167,6 +174,8 @@ Also for each panel:
         if (!x) return;
         p.narration = x.narration.trim();
         p.mood = x.mood;
+        p.skip = x.keep === false;
+        if (p.skip) p.narration = '';
       });
       story = out.story_so_far;
       recent = batch.map((p) => p.narration).filter(Boolean).slice(-3);

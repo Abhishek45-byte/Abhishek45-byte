@@ -34,6 +34,16 @@
 
       <!-- ============ STEP 1: CHAPTER ============ -->
       <div class="step" data-step="1">
+        <section class="card oneclick">
+          <h2><span class="num">⚡</span> One-click video</h2>
+          <p class="hint-top">Upload a chapter and press the button: the AI reads the panels, keeps only the best parts, writes a funny recap script, speaks it in your (cloned) voice, times the panels and adds subtitles.</p>
+          <label class="check"><input type="checkbox" id="optBest" checked /> Only the best parts (drop boring / repeat panels)</label>
+          <label class="check"><input type="checkbox" id="optComedy" checked /> Add comedy punchlines</label>
+          <label class="check"><input type="checkbox" id="autoExport" /> Export the video automatically at the end</label>
+          <label class="check"><input type="checkbox" id="autoRun" /> Start automatically when I upload a chapter</label>
+          <ul class="ready" id="readyList"></ul>
+          <button class="btn primary" id="oneClick" type="button" disabled>⚡ Make my video</button>
+        </section>
         <section class="card">
           <h2><span class="num">1</span> Upload your chapter</h2>
           <label class="drop" id="chapterDrop">

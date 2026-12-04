@@ -70,7 +70,7 @@ I am attaching ${sheets} image(s) ("panel sheets"). Together they show ${n} manh
 If I send the sheets in several parts, answer each part with only the panels in it and keep the story going.
 
 Reply with ONLY a JSON array, no other text, one item per panel:
-[{"panel": 1, "narration": "...", "mood": "calm"}, ...]
+[{"panel": 1, "narration": "...", "mood": "calm", "keep": true}, ...]
 mood is one of: ${MS.MOODS.join(', ')}`;
   };
 
@@ -145,6 +145,8 @@ Reply with ONLY a JSON object, no other text:
       if (!p) continue;
       p.narration = String(x.narration != null ? x.narration : x.text || '').trim();
       p.mood = MS.MOODS.includes(x.mood) ? x.mood : p.mood || null;
+      p.skip = x.keep === false;
+      if (p.skip) p.narration = '';
       n++;
     }
     return n;
