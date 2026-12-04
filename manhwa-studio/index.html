@@ -146,31 +146,47 @@
       <!-- ============ STEP 3: VOICE ============ -->
       <div class="step" data-step="3">
         <section class="card">
-          <h2><span class="num">3</span> AI voice</h2>
-          <div class="api-only">
-            <div class="row2">
-              <div class="field">
-                <label for="ttsProvider">Voice service</label>
-                <select id="ttsProvider">
-                  <option value="elevenlabs">ElevenLabs</option>
-                  <option value="openai">OpenAI</option>
-                  <option value="cartesia">Cartesia</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="ttsVoice">Voice ID / name</label>
-                <input type="text" id="ttsVoice" placeholder="voice id" />
-              </div>
-            </div>
+          <h2><span class="num">3</span> Voice (AI or your voice clone)</h2>
+          <div class="row2">
             <div class="field">
-              <label for="ttsKey">Voice API key</label>
-              <input type="password" id="ttsKey" placeholder="API key" autocomplete="off" />
-              <small id="ttsHelp"></small>
+              <label for="ttsProvider">Voice</label>
+              <select id="ttsProvider">
+                <option value="custom">My voice clone (my server)</option>
+                <option value="elevenlabs">ElevenLabs</option>
+                <option value="openai">OpenAI</option>
+                <option value="cartesia">Cartesia</option>
+              </select>
             </div>
-            <p class="meta" id="aiNote">Keys are saved only in this browser.</p>
+            <div class="field key-voice">
+              <label for="ttsVoice">Voice ID / name</label>
+              <input type="text" id="ttsVoice" placeholder="voice id" />
+            </div>
           </div>
-          <p class="hint-top free-only">AI voice needs the API-key mode (Script step). In free copy-paste mode, record your own voice below.</p>
-          <button class="btn primary auto-only" id="aiVoice" type="button" disabled>Make AI voiceover</button>
+          <div class="custom-voice">
+            <div class="field">
+              <label for="ttsUrl">Voice server URL</label>
+              <input type="text" id="ttsUrl" placeholder="http://localhost:8020/tts" />
+            </div>
+            <details class="adv">
+              <summary>Request format (advanced)</summary>
+              <div class="field">
+                <label for="ttsBody">JSON body sent for each line</label>
+                <textarea id="ttsBody" rows="3">{"text": "{text}", "language": "{lang}"}</textarea>
+                <small>{text} = the panel's line, {lang} = hi / en, {voice} = the Voice ID box. The server must answer with audio (WAV / MP3), or JSON with base64 audio in "audio" / "audio_base64", or an audio "url".</small>
+              </div>
+            </details>
+            <div class="btn-row">
+              <a class="btn link-btn" href="tools/voice_server.py" download="voice_server.py">⬇ Kaggle cell (voice_server.py)</a>
+              <button class="btn" id="ttsTest" type="button">▶ Test my voice</button>
+            </div>
+          </div>
+          <div class="field key-voice">
+            <label for="ttsKey">Voice API key</label>
+            <input type="password" id="ttsKey" placeholder="API key" autocomplete="off" />
+          </div>
+          <small class="hint" id="ttsHelp"></small>
+          <p class="meta" id="aiNote">Keys and settings are saved only in this browser.</p>
+          <button class="btn primary" id="aiVoice" type="button" disabled>Make voiceover</button>
           <p class="meta" id="voiceMeta"></p>
         </section>
 

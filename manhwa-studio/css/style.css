@@ -277,3 +277,5 @@ details.plain[open] > summary h2::after { content: "▴"; }
 .ai-card .btn.primary + .btn { width: 100%; }
 .sub-opts { margin-top: 2px; }
 .topbar { flex-wrap: wrap; }
+
+body:not(.tts-custom) .custom-voice, body.tts-custom .key-voice { display: none !important; }

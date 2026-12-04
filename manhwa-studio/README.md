@@ -42,6 +42,21 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
 
+## Your own voice clone (e.g. on Kaggle)
+
+Voice step → **Voice: My voice clone (my server)**. Every panel's line is sent to your voice-clone model, and each panel stays on screen exactly as long as your cloned voice speaks it.
+
+1. Open your Kaggle notebook. In Settings, turn **Internet on** (this needs a phone-verified account) and pick a GPU if your model needs one.
+2. Run your usual cells that load the voice-clone model.
+3. Download **voice_server.py** (button in the app, or `tools/voice_server.py`), paste it into a new cell, and run it.
+   - **Coqui XTTS v2:** if your notebook made `tts = TTS(...xtts_v2...)`, just set `SPEAKER_WAV` to your voice sample.
+   - **Any other model:** edit `synthesize(text, language)` so it returns WAV or MP3 bytes. `numpy_to_wav()` is included.
+4. The cell prints a link like `https://xxxx.trycloudflare.com/tts`. It is a free Cloudflare tunnel and needs no account. Paste it into **Voice server URL**, press **▶ Test my voice**, then **Make voiceover**.
+
+Keep the notebook running while the voiceover is made. The link changes each time you run the cell. On your own computer, run `python tools/voice_server.py` and use `http://localhost:8020/tts`. To check the connection without a model, set `MANHWA_VOICE_DEMO=1` and the server answers with beeps.
+
+The server only needs the Python standard library. **Request format (advanced)** lets the app talk to other servers too: it sends a JSON body with `{text}`, `{lang}` and `{voice}`, and expects either audio back or JSON with base64 `audio` or a `url`.
+
 ## Your own script
 
 AI studio → **📝 Use my own script**: paste the script or upload a `.txt` file, then press **Use my script**. The text is matched to panels in one of three ways:
@@ -156,7 +171,8 @@ js/render.js        frame renderer (shared by preview and export)
 js/timeline.js      waveform timeline with draggable panel changes
 js/export.js        MP4 export (WebCodecs + mp4-muxer), WebM fallback
 js/ai.js            Claude: script from panel images, YouTube metadata
-js/tts.js           AI voiceover (ElevenLabs / OpenAI / Cartesia), per-panel clips
+js/tts.js           voice per panel: your voice clone server, ElevenLabs, OpenAI, Cartesia
+tools/voice_server.py  Kaggle / local server that exposes your voice clone to the app
 js/free.js          free mode: panel sheets, chat prompts, reply import, template metadata
 js/recorder.js      teleprompter voice recorder (per-panel clips)
 js/reference.js     style from a reference video (Gemini prompt, or measuring a video file)

@@ -177,8 +177,9 @@
     state.pa = MS.findPauses(state.va, 0.5);
     state.aiDirty = false;
     const voiced = state.panels.filter((p) => p.clip && p.clipText === p.narration).length;
-    const mic = state.panels.filter((p) => p.clip && p.clipSource === 'mic').length;
-    const label = mic && mic === voiced ? 'Your recorded voice' : mic ? 'Recorded + AI voice' : 'AI voiceover';
+    const count = (src) => state.panels.filter((p) => p.clip && p.clipText === p.narration && p.clipSource === src).length;
+    const mic = count('mic'), clone = count('clone');
+    const label = mic === voiced ? 'Your recorded voice' : clone === voiced ? 'Your voice clone' : mic || clone ? 'Mixed voices' : 'AI voiceover';
     $('voiceMeta').innerHTML = `<span class="voiced">${label}</span> · ${fmt(V.duration)} · ${voiced}/${state.panels.length} panels voiced · <a href="${V.parts[0].url}" download="voiceover.wav">download</a>`;
   }
 
@@ -446,11 +447,21 @@
     };
   }
   function ttsSettings() {
-    return { provider: $('ttsProvider').value, key: $('ttsKey').value.trim(), voice: $('ttsVoice').value.trim(), language: $('aiLang').value };
+    return {
+      provider: $('ttsProvider').value,
+      key: $('ttsKey').value.trim(),
+      voice: $('ttsVoice').value.trim(),
+      language: $('aiLang').value,
+      url: $('ttsUrl').value.trim(),
+      body: $('ttsBody').value,
+    };
   }
   function ttsHelp() {
     const v = $('ttsProvider').value;
-    $('ttsHelp').textContent = v === 'openai'
+    document.body.classList.toggle('tts-custom', v === 'custom');
+    $('ttsHelp').textContent = v === 'custom'
+      ? 'Paste tools/voice_server.py into a cell of your Kaggle notebook (after the cells that load your voice clone) and run it. Copy the https://…trycloudflare.com/tts link it prints here, then press Test.'
+      : v === 'openai'
       ? 'OpenAI voices: onyx, ash, ballad, coral, echo, fable, nova, sage, shimmer, verse.'
       : v === 'cartesia'
       ? 'Paste a Cartesia voice ID (from play.cartesia.ai). Model: sonic-3.6. Empty = the voice from Cartesia\'s example.'
@@ -493,7 +504,7 @@
       }
       if (kind === 'voice' || kind === 'all' || kind === 'voice+meta') {
         const t = ttsSettings();
-        if (!t.key) {
+        if (!t.key && t.provider !== 'custom') {
           aiProgress(1, kind === 'all' ? 'Script ready. Add a voice API key (AI voice section) to make the voiceover.' : 'Add your voice API key first (AI voice section).');
           if (kind === 'voice') return;
         } else {
@@ -1221,6 +1232,19 @@
   $('aiMeta').addEventListener('click', () => runAi('meta'));
   $('aiCancel').addEventListener('click', () => state.aiTask && state.aiTask.abort());
   $('ttsProvider').addEventListener('change', ttsHelp);
+  $('ttsTest').addEventListener('click', async () => {
+    const t = ttsSettings();
+    const line = $('aiLang').value === 'english' ? 'Hello! This is my voice, reading a manhwa recap.' : 'Namaste dosto! Ye meri aawaz hai, aaj ki manhwa recap mein aapka swagat hai.';
+    $('ttsHelp').textContent = 'Testing your voice server…';
+    try {
+      const url = await MS.testVoice(t, line);
+      const a = new Audio(url);
+      a.play().catch(() => {});
+      $('ttsHelp').textContent = 'It works! Playing a test line.';
+    } catch (e) {
+      $('ttsHelp').textContent = 'Test failed: ' + e.message;
+    }
+  });
   $('aiMode').addEventListener('change', setMode);
   $('freeSheets').addEventListener('click', downloadSheets);
   $('freeCopy').addEventListener('click', () => copyText(MS.freeScriptPrompt(proj, aiSettings()), 'Prompt copied. Paste it in the AI chat with the sheets attached.'));
@@ -1238,7 +1262,7 @@
   });
   ttsHelp();
   // remember settings in this browser only
-  ['subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
     const el = $(id);
     const isBox = el.type === 'checkbox';
     const v = store.get(id);
