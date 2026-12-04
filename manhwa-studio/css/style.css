@@ -279,3 +279,8 @@ details.plain[open] > summary h2::after { content: "▴"; }
 .topbar { flex-wrap: wrap; }
 
 body:not(.tts-custom) .custom-voice, body.tts-custom .key-voice { display: none !important; }
+
+body:not(.tts-clonable) .clone-voice { display: none !important; }
+.clone-read { margin: 8px 0; padding: 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; line-height: 1.5; }
+#clonePreview { width: 100%; margin-top: 10px; }
+#cloneRec.recording { background: var(--danger); color: #fff; border-color: var(--danger); }

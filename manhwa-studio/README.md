@@ -42,13 +42,28 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
 
+## Clone your voice inside the app (ElevenLabs / Cartesia)
+
+You can clone your voice without Kaggle. In the Voice step, choose **ElevenLabs** or **Cartesia**, add that service's API key, and open **🧬 Clone my voice**:
+
+1. **● Record sample:** read the text shown for 20–60 seconds. You can also upload a clean recording instead.
+2. Listen to it, tick **This is my own voice**, and press **Clone my voice**.
+3. The new voice ID is filled in automatically. Press **Make voiceover** and your whole script is spoken in your voice.
+
+Voice cloning has to be included in your plan with that service. On ElevenLabs it needs a paid plan, so check your Cartesia or ElevenLabs plan first. Only clone your own voice, or a voice you have permission to clone.
+
 ## Your own voice clone (e.g. on Kaggle)
 
 Voice step → **Voice: My voice clone (my server)**. Every panel's line is sent to your voice-clone model, and each panel stays on screen exactly as long as your cloned voice speaks it.
 
 1. Open your Kaggle notebook. In Settings, turn **Internet on** (this needs a phone-verified account) and pick a GPU if your model needs one.
 2. Run your usual cells that load the voice-clone model.
-3. Download **voice_server.py** (button in the app, or `tools/voice_server.py`), paste it into a new cell, and run it.
+3. In a new cell, run these two lines (or paste the whole of `tools/voice_server.py` into a cell):
+   ```
+   !wget -q -O voice_server.py https://abhishek45-byte.github.io/Abhishek45-byte/manhwa-studio/tools/voice_server.py
+   %run -i voice_server.py
+   ```
+   - **Any voice clone:** define `def my_tts(text, language): ...` in your notebook first. It can return WAV/MP3 bytes, a file path, or samples (24 kHz by default; set `MY_TTS_SAMPLE_RATE`).
    - **Coqui XTTS v2:** if your notebook made `tts = TTS(...xtts_v2...)`, just set `SPEAKER_WAV` to your voice sample.
    - **Any other model:** edit `synthesize(text, language)` so it returns WAV or MP3 bytes. `numpy_to_wav()` is included.
 4. The cell prints a link like `https://xxxx.trycloudflare.com/tts`. It is a free Cloudflare tunnel and needs no account. Paste it into **Voice server URL**, press **▶ Test my voice**, then **Make voiceover**.

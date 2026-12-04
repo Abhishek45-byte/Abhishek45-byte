@@ -20,6 +20,9 @@
    */
   async function synthCustom(cfg, text, prev, next, signal) {
     if (!cfg.url) throw Object.assign(new Error('Add your voice server URL first.'), { status: 400 });
+    if (/xxxx/i.test(cfg.url)) {
+      throw Object.assign(new Error('That is the example link. Run the voice_server cell in Kaggle and copy the real https://….trycloudflare.com/tts link it prints.'), { status: 400 });
+    }
     const lang = cfg.language === 'english' ? 'en' : 'hi';
     const fill = (v) => (typeof v === 'string'
       ? v.replace(/\{text\}/g, text).replace(/\{lang\}/g, lang).replace(/\{voice\}/g, cfg.voice || '')
@@ -242,4 +245,64 @@
     return new Blob([header, data], { type: 'audio/wav' });
   }
   MS.makeWav = makeWav;
+
+  /** Any recording (webm / mp3 / m4a …) → clean mono 16-bit WAV Blob. */
+  MS.toWavSample = async function (blob) {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: MS.SAMPLE_RATE });
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const c0 = buf.getChannelData(0), c1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
+    let peak = 1e-4;
+    for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(c1 ? (c0[i] + c1[i]) / 2 : c0[i]));
+    const gain = Math.min(4, 0.9 / peak); // normalise quiet recordings
+    const out = new Int16Array(buf.length);
+    for (let i = 0; i < buf.length; i++) {
+      const v = (c1 ? (c0[i] + c1[i]) / 2 : c0[i]) * gain;
+      out[i] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767);
+    }
+    return { wav: makeWav(out, buf.sampleRate), seconds: buf.duration };
+  };
+
+  /**
+   * Instant voice clone from a short sample. Returns the new voice ID.
+   * provider: 'elevenlabs' | 'cartesia'
+   */
+  MS.cloneVoice = async function ({ provider, key, wav, name, language }) {
+    if (!key) throw new Error(`Add your ${provider === 'cartesia' ? 'Cartesia' : 'ElevenLabs'} API key first.`);
+    const fd = new FormData();
+    let res;
+    if (provider === 'cartesia') {
+      fd.append('clip', wav, 'sample.wav');
+      fd.append('name', name || 'My voice');
+      fd.append('language', language === 'english' ? 'en' : 'hi');
+      fd.append('mode', 'similarity');
+      res = await fetch('https://api.cartesia.ai/voices/clone', {
+        method: 'POST',
+        headers: { 'Cartesia-Version': '2026-08-14', 'X-API-Key': key },
+        body: fd,
+      });
+    } else {
+      fd.append('name', name || 'My voice');
+      fd.append('files', wav, 'sample.wav');
+      fd.append('remove_background_noise', 'true');
+      fd.append('description', 'Cloned in Manhwa Studio for manhwa recap narration');
+      res = await fetch('https://api.elevenlabs.io/v1/voices/add', {
+        method: 'POST',
+        headers: { 'xi-api-key': key },
+        body: fd,
+      });
+    }
+    const label = provider === 'cartesia' ? 'Cartesia' : 'ElevenLabs';
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      if (res.status === 401) throw new Error(`${label} API key is not valid.`);
+      if (res.status === 402 || res.status === 403 || /subscription|plan|upgrade|permission/i.test(body)) {
+        throw new Error(`${label} says your plan can't clone voices (${res.status}). Voice cloning needs a plan that includes it.`);
+      }
+      throw new Error(`${label} clone error ${res.status}: ${body.slice(0, 200)}`);
+    }
+    const j = await res.json();
+    const id = j.voice_id || j.id || (j.voice && (j.voice.id || j.voice.voice_id));
+    if (!id) throw new Error(`${label} did not return a voice ID.`);
+    return id;
+  };
 })();

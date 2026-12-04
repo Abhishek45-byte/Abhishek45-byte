@@ -459,8 +459,9 @@
   function ttsHelp() {
     const v = $('ttsProvider').value;
     document.body.classList.toggle('tts-custom', v === 'custom');
+    document.body.classList.toggle('tts-clonable', v === 'elevenlabs' || v === 'cartesia');
     $('ttsHelp').textContent = v === 'custom'
-      ? 'Paste tools/voice_server.py into a cell of your Kaggle notebook (after the cells that load your voice clone) and run it. Copy the https://…trycloudflare.com/tts link it prints here, then press Test.'
+      ? 'In Kaggle (Internet on), after your model cells, run:  !wget -q -O voice_server.py https://abhishek45-byte.github.io/Abhishek45-byte/manhwa-studio/tools/voice_server.py  then  %run -i voice_server.py  and paste the https://…trycloudflare.com/tts link it prints here.'
       : v === 'openai'
       ? 'OpenAI voices: onyx, ash, ballad, coral, echo, fable, nova, sage, shimmer, verse.'
       : v === 'cartesia'
@@ -1232,6 +1233,66 @@
   $('aiMeta').addEventListener('click', () => runAi('meta'));
   $('aiCancel').addEventListener('click', () => state.aiTask && state.aiTask.abort());
   $('ttsProvider').addEventListener('change', ttsHelp);
+  // ---- clone my voice ----
+  let cloneSample = null, cloneRec = null;
+  const cloneReady = () => { $('cloneGo').disabled = !(cloneSample && $('cloneOk').checked); };
+  async function setCloneSample(blob) {
+    try {
+      const { wav, seconds } = await MS.toWavSample(blob);
+      cloneSample = wav;
+      $('clonePreview').src = URL.createObjectURL(wav);
+      $('clonePreview').hidden = false;
+      $('cloneMeta').textContent = seconds < 10
+        ? `Sample is only ${seconds.toFixed(0)} s. 20–60 s gives a much better clone.`
+        : `Sample ready (${seconds.toFixed(0)} s). Listen to it, tick the box, then press Clone.`;
+    } catch (e) {
+      cloneSample = null;
+      $('cloneMeta').textContent = 'Could not read that recording: ' + e.message;
+    }
+    cloneReady();
+  }
+  $('cloneRec').addEventListener('click', async () => {
+    if (cloneRec) { cloneRec.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const parts = [];
+      cloneRec = new MediaRecorder(stream);
+      cloneRec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+      cloneRec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        $('cloneRec').classList.remove('recording');
+        $('cloneRec').textContent = '● Record again';
+        const blob = new Blob(parts, { type: cloneRec.mimeType });
+        cloneRec = null;
+        setCloneSample(blob);
+      };
+      cloneRec.start();
+      $('cloneRec').classList.add('recording');
+      $('cloneRec').textContent = '■ Stop recording';
+      $('cloneMeta').textContent = 'Recording… read the text above in your normal narration voice.';
+    } catch (e) {
+      $('cloneMeta').textContent = e.name === 'NotAllowedError' ? 'Microphone permission was blocked. Allow it in the address bar.' : 'Microphone error: ' + e.message;
+    }
+  });
+  $('cloneFile').addEventListener('change', (e) => { if (e.target.files[0]) setCloneSample(e.target.files[0]); e.target.value = ''; });
+  $('cloneOk').addEventListener('change', cloneReady);
+  $('cloneGo').addEventListener('click', async () => {
+    const t = ttsSettings();
+    $('cloneGo').disabled = true;
+    $('cloneMeta').textContent = 'Cloning your voice…';
+    try {
+      const id = await MS.cloneVoice({ provider: t.provider, key: t.key, wav: cloneSample, name: $('cloneName').value.trim(), language: $('aiLang').value });
+      $('ttsVoice').value = id;
+      $('ttsVoice').dispatchEvent(new Event('change'));
+      $('cloneMeta').textContent = `Done! Your voice ID (${id}) is set above. Press ▶ Make voiceover to hear your script in your voice.`;
+      setStatus('Your voice is cloned');
+    } catch (e) {
+      console.error(e);
+      $('cloneMeta').textContent = 'Clone failed: ' + e.message;
+    } finally {
+      cloneReady();
+    }
+  });
   $('ttsTest').addEventListener('click', async () => {
     const t = ttsSettings();
     const line = $('aiLang').value === 'english' ? 'Hello! This is my voice, reading a manhwa recap.' : 'Namaste dosto! Ye meri aawaz hai, aaj ki manhwa recap mein aapka swagat hai.';

@@ -185,6 +185,23 @@
             <input type="password" id="ttsKey" placeholder="API key" autocomplete="off" />
           </div>
           <small class="hint" id="ttsHelp"></small>
+          <details class="adv clone-voice" id="cloneBox">
+            <summary>🧬 Clone my voice (ElevenLabs / Cartesia)</summary>
+            <p class="hint-top">Record 20–60 seconds of your natural voice (or upload a clean recording). The service makes a copy of your voice and its voice ID is filled in above. Then press <b>Make voiceover</b>.</p>
+            <div class="clone-read" id="cloneRead">Read this aloud, naturally: “Namaste dosto! Aaj hum ek aisi manhwa ki kahani dekhenge jisme ek normal ladka achanak bahut powerful ban jaata hai. Shuruaat mein sab usse kamzor samajhte the, lekin ek raat sab kuch badal gaya. Ek ajeeb system uske saamne aaya aur usne kaha, ab tumhari asli kahani shuru hoti hai. Toh chaliye, bina time waste kiye, shuru karte hain!”</div>
+            <div class="btn-row">
+              <button class="btn" id="cloneRec" type="button">● Record sample</button>
+              <label class="btn file-btn">Upload sample<input type="file" id="cloneFile" accept="audio/*,video/*" hidden /></label>
+            </div>
+            <audio id="clonePreview" controls hidden></audio>
+            <div class="field">
+              <label for="cloneName">Voice name</label>
+              <input type="text" id="cloneName" value="My voice" maxlength="40" />
+            </div>
+            <label class="check"><input type="checkbox" id="cloneOk" /> This is my own voice (or I have permission to clone it)</label>
+            <button class="btn primary" id="cloneGo" type="button" disabled>Clone my voice</button>
+            <small class="hint" id="cloneMeta"></small>
+          </details>
           <p class="meta" id="aiNote">Keys and settings are saved only in this browser.</p>
           <button class="btn primary" id="aiVoice" type="button" disabled>Make voiceover</button>
           <p class="meta" id="voiceMeta"></p>

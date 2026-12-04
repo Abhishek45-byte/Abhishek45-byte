@@ -3,7 +3,16 @@
 # Connects YOUR voice clone to Manhwa Studio, so every panel's line is spoken in
 # your cloned voice.
 #
-# ON KAGGLE
+# QUICKEST WAY ON KAGGLE (2 lines in a new cell, after your model cells):
+#
+#   !wget -q -O voice_server.py https://abhishek45-byte.github.io/Abhishek45-byte/manhwa-studio/tools/voice_server.py
+#   %run -i voice_server.py
+#
+#   Before that, define ONE of these in your notebook:
+#     def my_tts(text, language):  ...  return wav_bytes   # any voice clone
+#     tts = TTS(".../xtts_v2")  and  SPEAKER_WAV = "/kaggle/input/.../my_voice.wav"
+#
+# ON KAGGLE (copy-paste way)
 #   1. Notebook settings: Internet = ON (needs a phone-verified Kaggle account),
 #      Accelerator = GPU if your voice model needs one.
 #   2. Run your normal cells that load your voice-clone model.
@@ -36,7 +45,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = 8020
 
 # For Coqui TTS / XTTS v2 voice clones: a clean 6-30 s recording of your voice.
-SPEAKER_WAV = "/kaggle/input/my-voice/sample.wav"
+# (a SPEAKER_WAV you already set in your notebook is kept)
+SPEAKER_WAV = globals().get("SPEAKER_WAV", "/kaggle/input/my-voice/sample.wav")
 
 # Public https link (needed on Kaggle). On your own computer it is off unless you
 # set MANHWA_VOICE_TUNNEL=1.
@@ -50,6 +60,17 @@ def synthesize(text: str, language: str) -> bytes:
     Replace the body with your own voice-clone call if it is not Coqui TTS.
     """
     g = globals()
+
+    # Your own function, defined in the notebook:  def my_tts(text, language): return wav_bytes
+    my = g.get("my_tts")
+    if callable(my):
+        audio = my(text, language)
+        if isinstance(audio, str) and os.path.exists(audio):  # a file path also works
+            with open(audio, "rb") as f:
+                return f.read()
+        if not isinstance(audio, (bytes, bytearray)):  # numpy / list of samples at 24 kHz
+            return numpy_to_wav(audio, sample_rate=int(g.get("MY_TTS_SAMPLE_RATE", 24000)))
+        return bytes(audio)
 
     # Coqui TTS / XTTS v2: works automatically if your notebook created
     #   tts = TTS("tts_models/multilingual/multi-dataset/xtts_v2").to("cuda")
@@ -74,8 +95,8 @@ def synthesize(text: str, language: str) -> bytes:
     #   return open("/tmp/out.wav", "rb").read()
     # ----------------------------------------------------------------------
     raise NotImplementedError(
-        "Edit synthesize() in this cell so it calls your voice clone "
-        "(or create `tts` with Coqui TTS and set SPEAKER_WAV)."
+        "Define my_tts(text, language) in your notebook (returning WAV bytes, a file path "
+        "or samples), or create `tts` with Coqui TTS and set SPEAKER_WAV, then run this again."
     )
 
 
