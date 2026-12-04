@@ -3,6 +3,23 @@
 Turn a **whole manhwa / webtoon chapter** into a long explainer video, right in the browser.
 Nothing is uploaded to a server: images, voiceover and the finished video stay on your computer.
 
+## ⚡ One-click video
+
+Step 1 has a **One-click video** card. Set it up once, then every chapter goes from upload to finished video in one go:
+
+1. **Script step:** choose "AI, with my own API keys" and add a Claude API key.
+2. **Voice step:** choose your voice. Either **🧬 Clone my voice** with Cartesia or ElevenLabs, or **My voice clone** with your Kaggle server link.
+3. Optionally, set a **Video length** (e.g. `23:40`). In the One-click card you can also tick **Export automatically** and **Start automatically when I upload a chapter**.
+
+Then upload a chapter and press **⚡ Make my video**:
+
+- The AI reads every panel and keeps **only the best parts**. It drops empty, scenery, repeated and sound-effect-only panels (usually 15–40%). If it tries to drop more than 60%, all panels are kept.
+- It writes a recap script with **comedy punchlines**: desi one-liners and playful roasts, but not over serious moments.
+- The script is spoken in your voice. Panel timing, subtitles and music are set automatically.
+- If you ticked it, the video is exported.
+
+The card shows a ✓/✗ checklist of what is set up. Both options ("only the best parts" and "comedy") can be switched off.
+
 ## How it works: six steps
 
 The left side shows one step at a time; the steps are also at the top, and **Next ▶** moves on:

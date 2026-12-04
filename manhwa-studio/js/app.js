@@ -88,6 +88,7 @@
     $('aiVoice').disabled = !has || !state.scripted || !!state.aiTask;
     $('aiMeta').disabled = !has || !state.scripted || !!state.aiTask;
     $('ytUpload').disabled = !state.lastVideo || !!state.uploading;
+    if ($('readyList')) updateReady();
   }
 
   function setupDrop(dropId, inputId, handler) {
@@ -118,6 +119,7 @@
         ` · ${Math.round(strip.W)} × ${Math.round(strip.H)} px strip`;
       $('redetect').disabled = false;
       await detect();
+      if ($('autoRun').checked && updateReady() && !state.scripted) oneClick(true);
     } catch (e) {
       console.error(e);
       setStatus('Error: ' + e.message);
@@ -474,6 +476,8 @@
       title: $('aiSeries').value.trim(),
       context: $('aiContext').value.trim(),
       channel: MS.YT.channel && MS.YT.channel.title,
+      highlights: $('optBest').checked,
+      comedy: $('optComedy').checked,
     };
   }
   function ttsSettings() {
@@ -506,7 +510,7 @@
     setStatus(text);
   }
 
-  async function runAi(kind) {
+  async function runAi(kind, opts = {}) {
     if (state.aiTask) return;
     const P = state.panels;
     if (!P.length) return;
@@ -515,7 +519,7 @@
     if (kind === 'all' && state.ownScript) kind = 'voice+meta';
     if (kind === 'script' && state.ownScript && !confirm('This replaces your own script with an AI-written one. Continue?')) return;
     if ((kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
-    if (kind === 'script' || kind === 'all') {
+    if ((kind === 'script' || kind === 'all') && !opts.noConfirm) {
       const cost = MS.estimateScriptCost(P.length);
       if (!confirm(`Claude will read ${P.length} panels and write the script.\nEstimated Claude cost: about $${cost.toFixed(2)} (charged to your API key).\n\nContinue?`)) return;
     }
@@ -528,6 +532,7 @@
         await MS.writeScript(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
         state.scripted = true;
         state.ownScript = false;
+        removeSkipped();
         if (state.voice && state.voice.ai) state.aiDirty = true;
         applyTiming();
         renderPanels(true);
@@ -553,6 +558,11 @@
         await writeMeta();
       }
       aiProgress(1, kind === 'all' || kind === 'voice+meta' ? 'Done! Preview it, then Export. Upload to YouTube after export.' : 'Done');
+      if (opts.thenExport && state.voice) {
+        state.aiTask = null;
+        goStep(5);
+        await doExport();
+      }
     } catch (e) {
       console.error(e);
       aiProgress(0, e && e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + ((e && e.message) || e));
@@ -653,6 +663,11 @@
       if (state.voice && state.voice.ai) state.aiDirty = true;
       applyTiming();
       renderPanels(true);
+      // only drop panels once every panel has an answer (later parts use the original numbers)
+      if (state.panels.every((p) => p.narration || p.skip)) {
+        const dropped = removeSkipped();
+        if (dropped) msgs.push(`Removed ${dropped} panel(s) the AI marked as not needed.`);
+      }
       const filled = state.panels.filter((p) => p.narration).length;
       msgs.push(`Script imported for ${n} panel(s); ${filled}/${state.panels.length} panels now have a line.`);
       const missing = state.panels.map((p, i) => (p.narration ? 0 : i + 1)).filter(Boolean);
@@ -666,6 +681,57 @@
     setStatus(msgs[0]);
     $('freeReply').value = '';
     markSteps();
+  }
+
+  /** Drop the panels the AI marked as not worth showing (unless it dropped too many). */
+  function removeSkipped() {
+    const P = state.panels;
+    const skip = P.filter((p) => p.skip).length;
+    if (!skip) return 0;
+    if (P.length - skip < Math.max(3, P.length * 0.4)) {
+      P.forEach((p) => (p.skip = false));
+      setStatus('The AI wanted to drop too many panels, so all panels were kept.');
+      return 0;
+    }
+    for (let i = P.length - 1; i >= 0; i--) if (P[i].skip) P.splice(i, 1);
+    MS.clearPanelCache();
+    state.aiDirty = true;
+    applyTiming();
+    renderPanels();
+    setStatus(`Kept the best parts: removed ${skip} panel(s), ${P.length} left.`);
+    return skip;
+  }
+
+  /* ---------------- one-click video ---------------- */
+  function readiness() {
+    const items = [];
+    const api = $('aiMode').value === 'api';
+    const key = !!$('aiKey').value.trim();
+    items.push({ ok: api && key, text: api && key ? 'Script AI: Claude key added' : 'Script AI: add a Claude API key (Script step, "with my own API keys")', step: 2 });
+    const t = ttsSettings();
+    const voiceOk = t.provider === 'custom' ? !!t.url && !/xxxx|github\.io|\.py/.test(t.url) : !!t.key;
+    const voiceName = { custom: 'your voice clone server', elevenlabs: 'ElevenLabs', cartesia: 'Cartesia', openai: 'OpenAI' }[t.provider];
+    items.push({ ok: voiceOk, text: voiceOk ? `Voice: ${voiceName}${t.provider !== 'custom' && t.voice ? ' (voice ' + t.voice.slice(0, 10) + '…)' : ''}` : `Voice: set up ${voiceName} (Voice step)`, step: 3 });
+    if (t.provider !== 'custom' && voiceOk && !t.voice) items.push({ ok: false, soft: true, text: 'Tip: clone your voice (Voice step → 🧬 Clone my voice) to use it instead of a stock voice', step: 3 });
+    const tl = targetSeconds();
+    items.push({ ok: true, text: tl ? `Video length: ${fmt(tl)}` : 'Video length: as long as the voice (set one in Voice step → Timing)', step: 3 });
+    return items;
+  }
+
+  function updateReady() {
+    const items = readiness();
+    $('readyList').innerHTML = items
+      .map((x, i) => `<li class="${x.ok ? 'ok' : x.soft ? '' : 'no'}"><b>${x.ok ? '✓' : x.soft ? '•' : '✗'}</b><span>${esc(x.text)}${x.ok ? '' : ` <button class="link" type="button" data-go="${x.step}">open</button>`}</span></li>`)
+      .join('');
+    $('readyList').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => goStep(+b.dataset.go)));
+    const ready = items.every((x) => x.ok || x.soft);
+    $('oneClick').disabled = !state.panels.length || !!state.aiTask || !ready;
+    return ready;
+  }
+
+  function oneClick(auto) {
+    if (!updateReady()) return;
+    runAi('all', { noConfirm: !!auto, thenExport: $('autoExport').checked });
   }
 
   function useMyScript() {
@@ -1345,6 +1411,8 @@
   $('freeMetaCopy').addEventListener('click', () => copyText(MS.freeMetaPrompt(proj, aiSettings()), 'YouTube prompt copied. Paste it in the AI chat, then paste the reply into box 3 and press Import.'));
   $('templateMeta').addEventListener('click', () => fillMeta(MS.templateMetadata(proj, aiSettings())));
   $('recVoice').addEventListener('click', openRecorder);
+  $('oneClick').addEventListener('click', () => oneClick(false));
+  ['aiMode', 'aiKey', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'optTarget'].forEach((id) => $(id).addEventListener('input', updateReady));
   $('myScriptApply').addEventListener('click', useMyScript);
   $('myScriptFile').addEventListener('change', async (e) => {
     const f = e.target.files[0];
@@ -1355,7 +1423,7 @@
   });
   ttsHelp();
   // remember settings in this browser only
-  ['subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['optBest', 'optComedy', 'autoExport', 'autoRun', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
     const el = $(id);
     const isBox = el.type === 'checkbox';
     const v = store.get(id);
