@@ -476,6 +476,7 @@
       title: $('aiSeries').value.trim(),
       context: $('aiContext').value.trim(),
       channel: MS.YT.channel && MS.YT.channel.title,
+      compat: { base: $('compatBase').value.trim(), key: $('compatKey').value.trim(), model: $('compatModel').value.trim() },
       highlights: $('optBest').checked,
       comedy: $('optComedy').checked,
     };
@@ -515,11 +516,13 @@
     const P = state.panels;
     if (!P.length) return;
     const s = aiSettings();
+    const compat = $('aiMode').value === 'compat';
     // keep the user's own script: Auto-make only adds the voice and YouTube text
     if (kind === 'all' && state.ownScript) kind = 'voice+meta';
     if (kind === 'script' && state.ownScript && !confirm('This replaces your own script with an AI-written one. Continue?')) return;
-    if ((kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
-    if ((kind === 'script' || kind === 'all') && !opts.noConfirm) {
+    if (compat && (kind === 'script' || kind === 'all' || kind === 'meta') && !s.compat.base) { aiProgress(0, 'Add the free AI endpoint URL first (Script step).'); return; }
+    if (!compat && (kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
+    if (!compat && (kind === 'script' || kind === 'all') && !opts.noConfirm) {
       const cost = MS.estimateScriptCost(P.length);
       if (!confirm(`Claude will read ${P.length} panels and write the script.\nEstimated Claude cost: about $${cost.toFixed(2)} (charged to your API key).\n\nContinue?`)) return;
     }
@@ -529,7 +532,7 @@
     pause();
     try {
       if (kind === 'script' || kind === 'all') {
-        await MS.writeScript(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
+        await (compat ? MS.writeScriptCompat : MS.writeScript)(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
         state.scripted = true;
         state.ownScript = false;
         removeSkipped();
@@ -573,7 +576,7 @@
   }
 
   async function writeMeta() {
-    await fillMeta(await MS.writeMetadata(proj, aiSettings()));
+    await fillMeta(await ($('aiMode').value === 'compat' ? MS.writeMetadataCompat : MS.writeMetadata)(proj, aiSettings()));
   }
 
   async function fillMeta(meta) {
@@ -606,6 +609,7 @@
     const m = $('aiMode').value;
     document.body.classList.toggle('mode-free', m === 'free');
     document.body.classList.toggle('mode-api', m === 'api');
+    document.body.classList.toggle('mode-compat', m === 'compat');
   }
 
 
@@ -705,9 +709,15 @@
   /* ---------------- one-click video ---------------- */
   function readiness() {
     const items = [];
-    const api = $('aiMode').value === 'api';
+    const mode = $('aiMode').value;
     const key = !!$('aiKey').value.trim();
-    items.push({ ok: api && key, text: api && key ? 'Script AI: Claude key added' : 'Script AI: add a Claude API key (Script step, "with my own API keys")', step: 2 });
+    const compatOk = mode === 'compat' && !!$('compatBase').value.trim();
+    const scriptOk = (mode === 'api' && key) || compatOk;
+    items.push({
+      ok: scriptOk,
+      text: compatOk ? `Script AI: free (${$('compatPreset').selectedOptions[0].textContent.split(' (')[0]})` : scriptOk ? 'Script AI: Claude key added' : 'Script AI: choose "AI, free one-click" or add a Claude key (Script step)',
+      step: 2,
+    });
     const t = ttsSettings();
     const voiceOk = t.provider === 'custom' ? !!t.url && !/xxxx|github\.io|\.py/.test(t.url) : !!t.key;
     const voiceName = { custom: 'your voice clone server', elevenlabs: 'ElevenLabs', cartesia: 'Cartesia', openai: 'OpenAI' }[t.provider];
@@ -1412,7 +1422,28 @@
   $('templateMeta').addEventListener('click', () => fillMeta(MS.templateMetadata(proj, aiSettings())));
   $('recVoice').addEventListener('click', openRecorder);
   $('oneClick').addEventListener('click', () => oneClick(false));
-  ['aiMode', 'aiKey', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'optTarget'].forEach((id) => $(id).addEventListener('input', updateReady));
+  function compatHelp() {
+    const pr = MS.COMPAT_PRESETS[$('compatPreset').value];
+    $('compatHelp').textContent = pr ? pr.help : '';
+  }
+  $('compatPreset').addEventListener('change', () => {
+    const pr = MS.COMPAT_PRESETS[$('compatPreset').value];
+    $('compatBase').value = pr.base;
+    $('compatModel').value = pr.model;
+    ['compatBase', 'compatModel'].forEach((id) => $(id).dispatchEvent(new Event('change')));
+    compatHelp();
+    updateReady();
+  });
+  $('compatTest').addEventListener('click', async () => {
+    $('compatHelp').textContent = 'Testing…';
+    try {
+      const t = await MS.compatChat(aiSettings().compat, 'Reply with exactly: OK, ready for manhwa!', null);
+      $('compatHelp').textContent = 'It works! The AI replied: ' + (t || '(empty)').slice(0, 80);
+    } catch (e) {
+      $('compatHelp').textContent = 'Test failed: ' + e.message;
+    }
+  });
+  ['aiMode', 'aiKey', 'compatBase', 'compatKey', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'optTarget'].forEach((id) => $(id).addEventListener('input', updateReady));
   $('myScriptApply').addEventListener('click', useMyScript);
   $('myScriptFile').addEventListener('change', async (e) => {
     const f = e.target.files[0];
@@ -1423,7 +1454,7 @@
   });
   ttsHelp();
   // remember settings in this browser only
-  ['optBest', 'optComedy', 'autoExport', 'autoRun', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['compatPreset', 'compatBase', 'compatKey', 'compatModel', 'optBest', 'optComedy', 'autoExport', 'autoRun', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
     const el = $(id);
     const isBox = el.type === 'checkbox';
     const v = store.get(id);
@@ -1434,8 +1465,10 @@
     el.addEventListener('change', () => store.set(id, isBox ? (el.checked ? '1' : '0') : el.value));
   });
   ttsHelp();
-  if (!['free', 'api'].includes($('aiMode').value)) $('aiMode').value = 'free';
+  if (!['free', 'api', 'compat'].includes($('aiMode').value)) $('aiMode').value = 'compat';
   if (store.get('aiMode') == null && $('aiKey').value) $('aiMode').value = 'api';
+  if (!$('compatBase').value) { const pr = MS.COMPAT_PRESETS[$('compatPreset').value]; $('compatBase').value = pr.base; $('compatModel').value = pr.model; }
+  compatHelp();
   setMode();
   $('musicDrop').hidden = musicMode() !== 'file';
 
