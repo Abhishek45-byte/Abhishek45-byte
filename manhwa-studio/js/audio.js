@@ -277,9 +277,9 @@
 
   /**
    * Generator: yields [left, right, offsetSamples] of the final mix:
-   * voice + ducked music (uploaded file or automatic soundtrack) + meme sound effects.
+   * voice + ducked music (uploaded file or automatic soundtrack).
    */
-  MS.mixChunks = function* ({ voice, music, envelope, sfx, sfxVolume = 0.8, totalSec, chunk = 48000 }) {
+  MS.mixChunks = function* ({ voice, music, envelope, totalSec, chunk = 48000 }) {
     const sr = MS.SAMPLE_RATE;
     const total = Math.ceil(totalSec * sr);
     const V = voice ? voice.data : null;
@@ -288,7 +288,6 @@
     const auto = music && music.type === 'auto' && music.sections.length ? music : null;
     const file = music && !auto && music.L ? music : null;
     const autoState = { k: 0 };
-    const events = (sfx || []).map((e) => ({ at: Math.round(e.time * sr), buf: MS.getSfx(e.name) })).sort((a, b) => a.at - b.at);
     for (let off = 0; off < total; off += chunk) {
       const n = Math.min(chunk, total - off);
       const L = new Float32Array(n), R = new Float32Array(n);
@@ -310,17 +309,6 @@
         }
         L[i] = l;
         R[i] = r;
-      }
-      // sound effects overlapping this chunk
-      for (const e of events) {
-        if (e.at >= off + n) break;
-        const end = e.at + e.buf.length;
-        if (end <= off) continue;
-        for (let s = Math.max(off, e.at); s < Math.min(end, off + n); s++) {
-          const v = e.buf[s - e.at] * sfxVolume;
-          L[s - off] += v;
-          R[s - off] += v;
-        }
       }
       for (let i = 0; i < n; i++) {
         L[i] = L[i] > 1 ? 1 : L[i] < -1 ? -1 : L[i];

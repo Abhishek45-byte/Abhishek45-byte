@@ -4,7 +4,7 @@
  *  - A YouTube link can't be downloaded by a web page, so the app writes a
  *    prompt for Gemini (gemini.google.com can watch YouTube links). Paste
  *    Gemini's reply back and the style is applied: pace, narration style,
- *    camera motion, transitions, memes, music.
+ *    camera motion, transitions, music.
  *  - Or upload the reference video file: the app measures how long each shot
  *    stays on screen, how much the picture moves, and the format, right here
  *    in the browser.
@@ -27,7 +27,6 @@ Reply with ONLY this JSON, no other text:
   "language": "<hinglish | hindi | english>",
   "motion_strength": <0-100, how much zoom / shake / camera movement on the images>,
   "transitions": [<the transitions used, from: "fade", "cut", "slide", "zoom", "flash">],
-  "meme_frequency": <0-100, how often meme / reaction clips or stickers appear>,
   "music_mood": "<calm | sad | mystery | tense | epic>",
   "music_volume": <0-100, background music loudness compared to the voice>,
   "format": "<landscape | portrait>",

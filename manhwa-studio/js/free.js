@@ -70,9 +70,8 @@ I am attaching ${sheets} image(s) ("panel sheets"). Together they show ${n} manh
 If I send the sheets in several parts, answer each part with only the panels in it and keep the story going.
 
 Reply with ONLY a JSON array, no other text, one item per panel:
-[{"panel": 1, "narration": "...", "mood": "calm", "meme": "none", "meme_caption": ""}, ...]
-mood is one of: ${MS.MOODS.join(', ')}
-meme is one of: ${MS.MEME_TAGS.join(', ')}`;
+[{"panel": 1, "narration": "...", "mood": "calm"}, ...]
+mood is one of: ${MS.MOODS.join(', ')}`;
   };
 
   /** Prompt for title / description / tags, from the script already on the panels. */
@@ -146,8 +145,6 @@ Reply with ONLY a JSON object, no other text:
       if (!p) continue;
       p.narration = String(x.narration != null ? x.narration : x.text || '').trim();
       p.mood = MS.MOODS.includes(x.mood) ? x.mood : p.mood || null;
-      const tag = String(x.meme || 'none').toLowerCase();
-      p.meme = tag !== 'none' && MS.MEMES[tag] ? { tag, caption: String(x.meme_caption || '') } : null;
       n++;
     }
     return n;

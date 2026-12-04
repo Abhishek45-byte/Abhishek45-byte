@@ -1,6 +1,6 @@
 /*
  * app.js — UI wiring: upload → detect panels → auto effects → AI script →
- * AI voiceover (or your own) → memes + music → preview → export → YouTube.
+ * AI voiceover (or your own) → subtitles + music → preview → export → YouTube.
  */
 (function () {
   const MS = window.MS;
@@ -61,19 +61,27 @@
       vignette: $('optVignette').checked,
       watermark: $('optWatermark').value.trim(),
       motion: +$('optMotion').value / 50,
+      subtitles: { on: $('subOn').checked, style: $('subStyle').value, size: $('subSize').value },
     };
   }
-  const memesOn = () => +$('memeFreq').value > 0;
+
+  function refreshCaptions() {
+    proj.captions = MS.buildCaptions(state.panels, {
+      voiceKind: state.voice ? (state.voice.ai ? 'clips' : 'track') : null,
+      portrait: isPortrait(),
+    });
+  }
 
   function markSteps() {
     const done = {
       1: !!state.strip,
       2: state.scripted,
       3: !!state.voice,
-      4: !!state.lastVideo || document.querySelector('#steps li[data-step="4"]').dataset.exported === '1',
-      5: !!state.uploadedId,
+      4: !!state.styleSeen,
+      5: !!state.exported,
+      6: !!state.uploadedId,
     };
-    document.querySelectorAll('#steps li').forEach((li) => li.classList.toggle('done', !!done[li.dataset.step]));
+    document.querySelectorAll('#steps button').forEach((b) => b.classList.toggle('done', !!done[b.dataset.step]));
     const has = state.panels.length > 0;
     ['playBtn', 'exportBtn', 'reauto', 'autoMake', 'aiScript', 'freeSheets', 'freeCopy', 'freeImport', 'recVoice', 'templateMeta', 'myScriptApply'].forEach((id) => ($(id).disabled = !has || !!state.aiTask));
     $('freeMetaCopy').disabled = !has || !state.scripted;
@@ -125,29 +133,32 @@
     };
   }
 
-  async function detect() {
+  async function detect(fresh) {
     if (!state.strip) return;
     setStatus('Finding panels…');
     await nextFrame();
-    const raw = MS.detectPanels(state.strip, state.an, detectOpts());
-    MS.clearPanelCache();
-    state.panels.length = 0;
     state.shown = 0;
     state.scripted = false;
     state.ownScript = false;
     if (state.voice && state.voice.ai) dropVoice();
-    for (const r of raw) state.panels.push(makePanel(r));
-    MS.autoAssign(state.panels, isPortrait());
+    const restored = fresh !== true && restoreProject();
+    if (!restored) {
+      const raw = MS.detectPanels(state.strip, state.an, detectOpts());
+      MS.clearPanelCache();
+      state.panels.length = 0;
+      for (const r of raw) state.panels.push(makePanel(r));
+      MS.autoAssign(state.panels, isPortrait());
+    }
     applyTiming();
     renderPanels();
     seek(0);
-    setStatus(`Found ${state.panels.length} panels`);
+    setStatus(restored ? `Restored ${state.panels.length} panels and your script` : `Found ${state.panels.length} panels. Check them, then go to Script ▶`);
     $('previewEmpty').hidden = state.panels.length > 0;
     markSteps();
   }
 
   function makePanel(r) {
-    const p = { id: state.nextId++, y0: r.y0, y1: r.y1, x0: r.x0, x1: r.x1, locked: false, narration: '', mood: null, meme: null };
+    const p = { id: state.nextId++, y0: r.y0, y1: r.y1, x0: r.x0, x1: r.x1, locked: false, narration: '', mood: null };
     refreshPanel(p);
     return p;
   }
@@ -193,9 +204,10 @@
     }
     P.forEach((p, i) => (p.dur = durs[i]));
     MS.layoutTimes(P);
-    if (!state.scripted) MS.autoMemes(P, +$('memeFreq').value / 100);
     rebuildEnvelope();
     refreshAutoMusic();
+    refreshCaptions();
+    scheduleSave();
     timeline.setData(P, state.va, state.pa ? state.pa.pauses : []);
     updateCardTimes();
     updateTimeLabel();
@@ -256,9 +268,6 @@
   /* ---------------- panel cards ---------------- */
   const optionsHtml = (map, val) =>
     Object.entries(map).map(([k, v]) => `<option value="${k}"${k === val ? ' selected' : ''}>${v}</option>`).join('');
-  const memeOptions = (val) =>
-    `<option value="">No meme</option>` +
-    Object.keys(MS.MEMES).map((k) => `<option value="${k}"${k === val ? ' selected' : ''}>${MS.MEMES[k].emoji} ${k}</option>`).join('');
 
   const PAGE = 120;
   state.shown = PAGE;
@@ -292,7 +301,6 @@
             <select data-k="motion">${optionsHtml(MS.MOTIONS, p.motion)}</select></label>
           <label>Filter <select data-k="filter">${optionsHtml(MS.FILTERS, p.filter)}</select></label>
           <label>Transition in <select data-k="transition">${optionsHtml(MS.TRANSITIONS, p.transition)}</select></label>
-          <label>Meme <select data-k="meme">${memeOptions(p.meme && p.meme.tag)}</select></label>
           <label>Time weight <input type="number" data-k="weight" min="0.1" max="10" step="0.1" value="${p.weight}" /></label>
           <div class="pbtns">
             <button type="button" data-a="merge" title="Merge with next panel"${i === state.panels.length - 1 ? ' disabled' : ''}>Merge ↓</button>
@@ -304,15 +312,10 @@
       card.querySelector('.pthumb').addEventListener('click', () => seek(p.start + 0.05, true));
       card.querySelectorAll('select').forEach((sel) =>
         sel.addEventListener('change', () => {
-          if (sel.dataset.k === 'meme') {
-            p.meme = sel.value ? { tag: sel.value, caption: '' } : null;
-            p.memeLocked = true;
-          } else {
-            p[sel.dataset.k] = sel.value;
-            p.locked = true;
-            const tag = card.querySelector('.auto-tag');
-            if (tag) tag.remove();
-          }
+          p[sel.dataset.k] = sel.value;
+          p.locked = true;
+          const tag = card.querySelector('.auto-tag');
+          if (tag) tag.remove();
           seek(p.start + 0.05, true);
         })
       );
@@ -320,6 +323,7 @@
         p.narration = e.target.value.trim();
         if (state.voice && state.voice.ai) { state.aiDirty = true; applyTiming(); }
         else if (!state.voice) applyTiming();
+        else { refreshCaptions(); drawPreview(); scheduleSave(); }
         setStatus(state.voice && state.voice.ai ? 'Narration changed — press "Make AI voiceover" to re-voice the changed panels' : 'Narration updated');
       });
       card.querySelector('input[data-k="weight"]').addEventListener('change', (e) => {
@@ -365,14 +369,13 @@
         p.narration = [p.narration, q.narration].filter(Boolean).join(' ');
         if (p.clip && q.clip) { const c = new Int16Array(p.clip.length + q.clip.length); c.set(p.clip); c.set(q.clip, p.clip.length); p.clip = c; p.clipText = p.narration; }
       }
-      p.meme = p.meme || q.meme;
       refreshPanel(p);
       P.splice(i + 1, 1);
     } else if (a === 'split') {
       const [a1, b1] = MS.splitPanel(state.strip, state.an, P[i]);
       const p1 = makePanel(a1), p2 = makePanel(b1);
       for (const k of ['motion', 'filter', 'transition', 'mood']) { p1[k] = P[i][k]; p2[k] = P[i][k]; }
-      Object.assign(p1, { narration: P[i].narration, clip: P[i].clip, clipText: P[i].clipText, meme: P[i].meme });
+      Object.assign(p1, { narration: P[i].narration, clip: P[i].clip, clipText: P[i].clipText });
       p2.transition = 'fade';
       p1.weight = p2.weight = Math.max(0.5, Math.round((P[i].weight / 2) * 100) / 100);
       P.splice(i, 1, p1, p2);
@@ -493,7 +496,6 @@
         await (puterMode ? MS.writeScriptPuter : MS.writeScript)(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
         state.scripted = true;
         state.ownScript = false;
-        P.forEach((p) => (p.memeLocked = false));
         if (state.voice && state.voice.ai) state.aiDirty = true;
         applyTiming();
         renderPanels(true);
@@ -534,6 +536,7 @@
 
   async function fillMeta(meta) {
     state.meta = meta;
+    scheduleSave();
     $('ytTitle').value = meta.title;
     $('ytDesc').value = meta.description;
     $('ytTags').value = meta.tags.join(', ');
@@ -568,6 +571,12 @@
   let puterInit = null;
   function initPuter() {
     if (puterInit) return puterInit;
+    if (location.protocol === 'file:') {
+      // Puter cannot sign in from a page opened as a file (and shows a blocking notice)
+      $('puterModel').innerHTML = '<option value="">Default model</option>';
+      $('puterUser').textContent = 'Puter needs the website online (GitHub Pages) or on http://localhost; it cannot sign in when index.html is opened as a file.';
+      return Promise.resolve();
+    }
     puterInit = (async () => {
       try {
         const ids = await MS.Puter.listModels();
@@ -649,7 +658,6 @@
     if (items.length) {
       const n = MS.applyScriptItems(state.panels, items);
       state.scripted = state.panels.some((p) => p.narration);
-      state.panels.forEach((p) => (p.memeLocked = false));
       if (state.voice && state.voice.ai) state.aiDirty = true;
       applyTiming();
       renderPanels(true);
@@ -673,12 +681,11 @@
     if (!text.trim()) { $('myScriptMeta').textContent = 'Paste your script or upload a .txt file first.'; return; }
     const P = state.panels;
     const r = MS.applyPlainScript(P, text, $('myScriptMode').value);
-    P.forEach((p) => { p.mood = null; p.memeLocked = false; });
+    P.forEach((p) => { p.mood = null; });
     state.scripted = P.some((p) => p.narration);
     state.ownScript = state.scripted;
     if (state.voice && state.voice.ai) state.aiDirty = true;
     applyTiming();
-    MS.autoMemes(P, +$('memeFreq').value / 100); // no AI cues: place memes from the panel effects
     renderPanels(true);
     drawPreview();
     markSteps();
@@ -747,10 +754,6 @@
       MS.stylePrefs.transitions = ok.length ? ok : null;
       if (ok.length) done.push(`transitions: ${ok.join(', ')}`);
     }
-    if (st.meme_frequency != null && !isNaN(+st.meme_frequency)) {
-      setRange('memeFreq', clamp(Math.round(+st.meme_frequency), 0, 100));
-      done.push(`memes ${Math.round(+st.meme_frequency)}%`);
-    }
     if (st.music_mood && MS.MUSIC_MOODS[st.music_mood]) {
       MS.stylePrefs.musicMood = st.music_mood;
       done.push(`${st.music_mood} music`);
@@ -797,20 +800,6 @@
   const musicEl = new Audio();
   musicEl.loop = true;
   const autoPlayer = new MS.AutoMusicPlayer();
-  let sfxCtx = null;
-
-  function playSfx(name) {
-    if (!sfxCtx) sfxCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: MS.SAMPLE_RATE });
-    const data = MS.getSfx(name);
-    const b = sfxCtx.createBuffer(1, data.length, MS.SAMPLE_RATE);
-    b.getChannelData(0).set(data);
-    const src = sfxCtx.createBufferSource();
-    const g = sfxCtx.createGain();
-    g.gain.value = +$('sfxVol').value / 100;
-    src.buffer = b;
-    src.connect(g).connect(sfxCtx.destination);
-    src.start();
-  }
 
   function sizePreview() {
     if (isPortrait()) { pv.width = 540; pv.height = 960; }
@@ -823,7 +812,6 @@
       pctx.fillRect(0, 0, pv.width, pv.height);
       return;
     }
-    proj.style.memes = memesOn();
     MS.renderFrame(pctx, pv.width, pv.height, Math.min(state.time, total() - 0.001), proj);
   }
 
@@ -902,9 +890,6 @@
       state.time = clock.t0 + (performance.now() - clock.start) / 1000;
       if (state.time >= total()) { pause(); state.time = total(); }
       syncAudioEls(false);
-      if (memesOn() && +$('sfxVol').value > 0) {
-        for (const e of MS.sfxEvents(state.panels)) if (e.time > clock.last && e.time <= state.time) playSfx(e.name);
-      }
       clock.last = state.time;
       const nx = state.panels[MS.findPanelIndex(state.panels, state.time) + 1];
       if (nx) MS.preparePanel(state.strip, nx).catch(() => {});
@@ -932,6 +917,7 @@
     onSeek: (t) => seek(t),
     onBoundaryChange: () => {
       updateCardTimes();
+      refreshCaptions();
       drawPreview();
     },
   });
@@ -943,7 +929,6 @@
     if (state.exporting) return;
     pause();
     readStyle();
-    proj.style.memes = memesOn();
     const res = +$('optRes').value;
     const portrait = isPortrait();
     const short = res, long = Math.round((res * 16) / 9 / 2) * 2;
@@ -984,8 +969,6 @@
       voice: state.voice,
       music,
       envelope: music ? MS.duckEnvelope(state.voice ? state.pa : null, Math.ceil((dur + 2) / MS.FRAME), +$('optMusicVol').value / 100) : null,
-      sfx: memesOn() ? MS.sfxEvents(state.panels) : [],
-      sfxVolume: +$('sfxVol').value / 100,
     };
     const t0 = performance.now();
     try {
@@ -1015,7 +998,7 @@
       const secs = Math.round((performance.now() - t0) / 1000);
       onProgress(1, `Done in ${fmt(secs)}`);
       setStatus(`Exported ${W}×${H} ${ext.toUpperCase()} (${fmt(dur)})`);
-      document.querySelector('#steps li[data-step="4"]').dataset.exported = '1';
+      state.exported = true;
       markSteps();
       if (blob && $('ytAuto').checked) uploadVideo(blob);
     } catch (e) {
@@ -1099,18 +1082,106 @@
     }
   }
 
+  /* ---------------- step-by-step layout ---------------- */
+  const STEPS = 6;
+  function goStep(n) {
+    n = Math.max(1, Math.min(STEPS, n));
+    state.step = n;
+    document.querySelectorAll('.side .step').forEach((el) => el.classList.toggle('active', +el.dataset.step === n));
+    document.querySelectorAll('#steps button').forEach((b) => b.classList.toggle('current', +b.dataset.step === n));
+    $('stepBack').hidden = n === 1;
+    $('stepNext').hidden = n === STEPS;
+    $('stepNext').textContent = `Next: ${['', 'Chapter', 'Script', 'Voice', 'Style', 'Export', 'YouTube'][n + 1] || ''} ▶`;
+    if (n === 4) state.styleSeen = true;
+    store.set('step', String(n));
+    markSteps();
+    const side = document.querySelector('.side');
+    if (side.getBoundingClientRect().top < 0) side.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  /* ---------------- save & restore work (this browser) ---------------- */
+  // Saves the panel layout, script, effects and YouTube text per chapter, so a
+  // reload or closed tab does not lose them. Voice clips are not saved (too big).
+  function chapterKey() {
+    if (!state.strip) return null;
+    let h = 2166136261;
+    for (const im of state.strip.images) {
+      const s = im.name + ':' + (im.file && im.file.size);
+      for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    }
+    return 'proj.' + (h >>> 0).toString(36) + '.' + state.strip.images.length;
+  }
+
+  let saveTimer = 0;
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveProject, 800);
+  }
+
+  function saveProject() {
+    const key = chapterKey();
+    if (!key || !state.panels.length) return;
+    const data = {
+      v: 1,
+      savedAt: Date.now(),
+      scripted: state.scripted,
+      ownScript: !!state.ownScript,
+      panels: state.panels.map((p) => ({
+        y0: p.y0, y1: p.y1, x0: p.x0, x1: p.x1,
+        motion: p.motion, filter: p.filter, transition: p.transition, weight: p.weight,
+        locked: !!p.locked, narration: p.narration || '', mood: p.mood || null,
+      })),
+      yt: { title: $('ytTitle').value, desc: $('ytDesc').value, tags: $('ytTags').value },
+    };
+    try {
+      store.set(key, JSON.stringify(data));
+      // keep only the 8 most recent projects
+      const idx = JSON.parse(store.get('projects') || '[]').filter((k) => k !== key);
+      idx.unshift(key);
+      idx.slice(8).forEach((k) => { try { localStorage.removeItem('ms.' + k); } catch (e) {} });
+      store.set('projects', JSON.stringify(idx.slice(0, 8)));
+    } catch (e) { /* storage full or blocked */ }
+  }
+
+  /** If this chapter was worked on before, bring back its panels and script. */
+  function restoreProject() {
+    const key = chapterKey();
+    let data = null;
+    try { data = JSON.parse(store.get(key) || 'null'); } catch (e) { data = null; }
+    if (!data || !data.panels || !data.panels.length) return false;
+    MS.clearPanelCache();
+    state.panels.length = 0;
+    for (const sp of data.panels) {
+      const p = makePanel(sp);
+      Object.assign(p, {
+        motion: sp.motion, filter: sp.filter, transition: sp.transition, weight: sp.weight,
+        locked: sp.locked, narration: sp.narration, mood: sp.mood,
+      });
+      state.panels.push(p);
+    }
+    state.scripted = !!data.scripted;
+    state.ownScript = !!data.ownScript;
+    if (data.yt) {
+      if (data.yt.title) $('ytTitle').value = data.yt.title;
+      if (data.yt.desc) $('ytDesc').value = data.yt.desc;
+      if (data.yt.tags) $('ytTags').value = data.yt.tags;
+      updateTitleCount();
+    }
+    const when = new Date(data.savedAt).toLocaleString();
+    $('chapterMeta').innerHTML += ` · <b>Restored your saved work</b> (${when}). <button class="link" id="startFresh" type="button">Start fresh</button>`;
+    $('startFresh').addEventListener('click', () => {
+      try { localStorage.removeItem('ms.' + key); } catch (e) {}
+      detect(true);
+    });
+    return true;
+  }
+
   /* ---------------- wiring ---------------- */
   setupDrop('chapterDrop', 'chapterInput', loadChapter);
   $('pickFolder').addEventListener('click', () => $('chapterFolderInput').click());
   $('chapterFolderInput').addEventListener('change', (e) => e.target.files.length && loadChapter(e.target.files));
   setupDrop('voiceDrop', 'voiceInput', loadVoice);
   setupDrop('musicDrop', 'musicInput', loadMusic);
-  setupDrop('memeDrop', 'memeInput', async (files) => {
-    const n = await MS.addMemeFiles(files);
-    const tags = [...MS.memeLibrary.keys()];
-    $('memeMeta').textContent = `${n} meme image(s) added · tags: ${tags.join(', ')}`;
-    drawPreview();
-  });
 
   bindRange('optTol', (v) => v);
   bindRange('optGap', (v) => v.toFixed(1) + '% of width');
@@ -1120,8 +1191,6 @@
   bindRange('optPausePri', (v) => v + '%', () => state.voice && applyTiming());
   bindRange('optBase', (v) => v + 's', () => !state.voice && applyTiming());
   bindRange('optMusicVol', (v) => v + '%', rebuildEnvelope);
-  bindRange('memeFreq', (v) => (v === 0 ? 'off' : v + '%'), () => { if (!state.scripted) MS.autoMemes(state.panels, +$('memeFreq').value / 100); renderPanels(true); drawPreview(); });
-  bindRange('sfxVol', (v) => v + '%');
   bindRange('optMinDur', (v) => v + ' s', () => { state.aiDirty = true; applyTiming(); });
   bindRange('optMotion', (v) => (v === 0 ? 'still' : v + '%'));
   $('optMotion').addEventListener('input', () => { readStyle(); drawPreview(); });
@@ -1144,7 +1213,7 @@
     rebuildEnvelope();
     refreshAutoMusic();
   });
-  $('redetect').addEventListener('click', detect);
+  $('redetect').addEventListener('click', () => detect(true));
   $('resync').addEventListener('click', resync);
   $('reauto').addEventListener('click', () => {
     state.panels.forEach((p) => (p.locked = false));
@@ -1165,6 +1234,22 @@
     $(id).addEventListener('input', () => { readStyle(); drawPreview(); })
   );
   $('playBtn').addEventListener('click', () => (state.playing ? pause() : play()));
+  // steps
+  document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => goStep(+b.dataset.step)));
+  $('stepBack').addEventListener('click', () => goStep(state.step - 1));
+  $('stepNext').addEventListener('click', () => goStep(state.step + 1));
+  // subtitles
+  ['subOn', 'subStyle', 'subSize'].forEach((id) => $(id).addEventListener('change', () => { readStyle(); drawPreview(); }));
+  // preview box doubles as the upload target before a chapter is loaded
+  $('previewEmpty').addEventListener('click', () => $('chapterInput').click());
+  ['dragenter', 'dragover'].forEach((ev) => $('previewWrap').addEventListener(ev, (e) => { if (!state.panels.length) e.preventDefault(); }));
+  $('previewWrap').addEventListener('drop', (e) => {
+    if (state.panels.length || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    loadChapter(e.dataTransfer.files);
+  });
+  ['ytTitle', 'ytDesc', 'ytTags'].forEach((id) => $(id).addEventListener('change', scheduleSave));
+  window.addEventListener('beforeunload', saveProject);
   $('tlZoom').addEventListener('input', (e) => timeline.setZoom(+e.target.value));
   $('exportBtn').addEventListener('click', doExport);
   const resNote = () => {
@@ -1204,10 +1289,15 @@
   });
   ttsHelp();
   // remember settings in this browser only
-  ['puterVoiceProvider', 'puterVoice', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'puterVoiceProvider', 'puterVoice', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+    const el = $(id);
+    const isBox = el.type === 'checkbox';
     const v = store.get(id);
-    if (v != null) $(id).value = v;
-    $(id).addEventListener('change', () => store.set(id, $(id).value));
+    if (v != null) {
+      if (isBox) el.checked = v === '1'; else el.value = v;
+      if (el.type === 'range') el.dispatchEvent(new Event('input'));
+    }
+    el.addEventListener('change', () => store.set(id, isBox ? (el.checked ? '1' : '0') : el.value));
   });
   ttsHelp();
   if (store.get('aiMode') == null && $('aiKey').value) $('aiMode').value = 'api';
@@ -1237,6 +1327,7 @@
   }
   readStyle();
   sizePreview();
+  goStep(+store.get('step') || 1);
   drawPreview();
   timeline.resize();
   updateTitleCount();

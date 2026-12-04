@@ -3,6 +3,21 @@
 Turn a **whole manhwa / webtoon chapter** into a long explainer video, right in the browser.
 Nothing is uploaded to a server: images, voiceover and the finished video stay on your computer.
 
+## How it works: six steps
+
+The left side shows one step at a time; the steps are also at the top, and **Next ▶** moves on:
+
+1. **Chapter:** upload the images. Panels are found and cropped, and you can check them in the panel list (Merge, Split, Delete).
+2. **Script:** an AI writes it (free with Puter, free copy-paste, or with your own API keys), or you paste your own.
+3. **Voice:** an AI voice, your own voice recorded panel by panel, or an uploaded voiceover. Also the minimum time per panel.
+4. **Style:** subtitles, camera motion, background, watermark, music, and copying the style of another video.
+5. **Export:** 16:9 or 9:16, from 720p up to 4K.
+6. **YouTube:** title, description, tags, thumbnail and upload.
+
+**Subtitles:** the narration is shown at the bottom in short chunks, timed to the voice. There are three styles (yellow, white, or white on a dark box) and three sizes.
+
+**Your work is saved in this browser:** the panel layout, script, effects and YouTube text are saved per chapter. Load the same chapter images again (even after closing the tab) and they come back. **Start fresh** clears them. Voice clips are not saved, because they are too big.
+
 ## What it does
 
 1. **Upload the chapter.** Drop all the chapter images (or a whole folder). They are joined top to bottom in file-name order (`001.jpg`, `002.jpg`, …), so a panel that is split across two images is still cropped as one panel.
@@ -56,7 +71,6 @@ The AI studio starts in **Free AI with Puter** mode. It uses [Puter.js](https://
   - language
   - camera motion
   - which transitions are used
-  - how often memes appear
   - music mood and volume
   - 16:9 or 9:16
 - **Video file:** upload the reference video instead. The app measures the first 8 minutes on your computer: how long each shot lasts, how much the picture moves, and the format.
@@ -75,7 +89,7 @@ The AI studio opens in **Free** mode:
 
 1. **Download panel sheets:** numbered images of your panels, 9 per sheet.
 2. **Copy the prompt** and paste it into a free AI chat (chatgpt.com, gemini.google.com or claude.ai) with the sheets attached. If there are too many sheets for one message, send them in parts; the panel numbers keep everything in order.
-3. **Paste the AI's reply** into box 3 and press **Import**. Each panel gets its line, mood and meme. You can paste several replies, and the app lists any panels that are still missing.
+3. **Paste the AI's reply** into box 3 and press **Import**. Each panel gets its line and mood. You can paste several replies, and the app lists any panels that are still missing.
 4. **🎙 Record my voice:** a teleprompter shows each panel and its line, and you read it. Space records, and pressing Space again stops and moves to the next panel. Silence at the start and end is cut. Each panel stays on screen exactly as long as you speak. It is your real voice and needs no key.
 5. **YouTube details:**
    - **Make free (template)** fills the title, description (with timestamps) and tags without any AI.
@@ -83,16 +97,15 @@ The AI studio opens in **Free** mode:
 
 Free chat apps have their own daily limits on messages and images. There is no free AI voice that works in the browser for Hindi, so the free voice option is your own recording. You can also mix: record some panels yourself and let an AI voice do the rest. It only voices the panels you didn't record.
 
-## AI studio (script, voice, memes, music, YouTube)
+## AI studio (script, voice, music, YouTube)
 
 Press **✨ Auto-make video** after uploading the chapter. It runs these steps; each also has its own button:
 
-1. **AI script:** Claude (`claude-opus-5-5`) looks at every panel, 14 at a time, keeping track of the story so far. It writes the narration for each panel in Hinglish, Hindi or English. It also tags each panel with a mood and, for funny or shocking moments, a meme reaction. You can edit any line in the panel list. Before it runs, the app shows the estimated Claude cost (roughly $0.07 for 8 panels, about $7 for 800). If Claude declines a request, the API automatically retries it on a fallback model (`fallbacks: "default"`).
+1. **AI script:** Claude (`claude-opus-5-5`) looks at every panel, 14 at a time, keeping track of the story so far. It writes the narration for each panel in Hinglish, Hindi or English. It also tags each panel with a mood, which is used to choose the music. You can edit any line in the panel list. Before it runs, the app shows the estimated Claude cost (roughly $0.07 for 8 panels, about $7 for 800). If Claude declines a request, the API automatically retries it on a fallback model (`fallbacks: "default"`).
 2. **AI voiceover:** every panel's line is spoken by ElevenLabs (`eleven_multilingual_v2`, handles Hindi), OpenAI (`gpt-4o-mini-tts`) or Cartesia (`sonic-3.6`). Because each panel has its own clip, panel changes line up exactly with the voice. The pauses between lines vary slightly with the mood. After you edit a line, only the changed panels are voiced again. The finished voice track can be downloaded as WAV.
-3. **Memes:** reaction stickers (😱 WHAT?!, 😂 LOL, 💀, 🔥 …) pop in with a sound effect at the moments Claude marked. Without a script, they are placed from the panel effects. The stickers and sounds are made in code, so there is nothing to license. Add your own meme images named after the reaction (`shock.png`, `laugh-2.jpg`…) and those are used instead.
-4. **Automatic music:** the video is split into mood sections (calm / sad / mystery / tense / epic). Each section gets a loop synthesised in the browser, with crossfades between sections, and the music gets quieter while the narrator speaks. It contains no copyrighted tracks, so it should not trigger Content ID music claims.
-5. **YouTube metadata:** Claude writes the title, a 1500–3000 character description with timestamped chapters, tags, hashtags, the channel niche, and the thumbnail text. A 1280×720 thumbnail is made from the most striking panel.
-6. **Upload:** connect your channel and upload with one click, or tick "Upload automatically when export finishes".
+3. **Automatic music:** the video is split into mood sections (calm / sad / mystery / tense / epic). Each section gets a loop synthesised in the browser, with crossfades between sections, and the music gets quieter while the narrator speaks. It contains no copyrighted tracks, so it should not trigger Content ID music claims.
+4. **YouTube metadata:** Claude writes the title, a 1500–3000 character description with timestamped chapters, tags, hashtags, the channel niche, and the thumbnail text. A 1280×720 thumbnail is made from the most striking panel.
+5. **Upload:** connect your channel and upload with one click, or tick "Upload automatically when export finishes".
 
 ### Keys you need
 
@@ -158,7 +171,7 @@ js/recorder.js      teleprompter voice recorder (per-panel clips)
 js/reference.js     style from a reference video (Gemini prompt, or measuring a video file)
 js/puter-ai.js      free AI through Puter.js: script, voice, YouTube text
 vendor/puter.js           Puter.js 2.6.5 from npm @heyputer/puter.js (Apache-2.0), bundled for the browser
-js/memes.js         reaction stickers, your meme images, sound effects
+js/captions.js      subtitles: narration cut into short timed chunks
 js/music.js         mood sections + synthesised background music
 js/youtube.js       Google sign-in, resumable upload, thumbnail
 js/app.js           wiring

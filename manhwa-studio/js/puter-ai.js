@@ -25,6 +25,7 @@
   /** Load Puter.js once: the copy bundled with this site (npm @heyputer/puter.js), else the CDN. */
   P.load = function () {
     if (window.puter && window.puter.ai) return Promise.resolve(window.puter);
+    if (location.protocol === 'file:') return Promise.reject(new Error('Puter needs the website online (GitHub Pages) or on http://localhost, not opened as a file.'));
     if (loading) return loading;
     loading = addScript('vendor/puter.js')
       .catch(() => addScript('https://js.puter.com/v2/'))
@@ -130,10 +131,9 @@ ${o.title ? `Series / video: ${o.title}\n` : ''}${story ? `Story so far: ${story
 The ${batch.length} attached images are panels ${b + 1} to ${b + batch.length} of ${Ps.length}, in this order.${b + batch.length >= Ps.length ? ' These are the final panels: end with a cliffhanger line.' : ''}
 
 Reply with ONLY this JSON, no other text:
-{"panels": [{"panel": ${b + 1}, "narration": "...", "mood": "calm", "meme": "none", "meme_caption": ""}, ...], "story_so_far": "names and key events so far, under 120 words"}
+{"panels": [{"panel": ${b + 1}, "narration": "...", "mood": "calm"}, ...], "story_so_far": "names and key events so far, under 120 words"}
 Exactly ${batch.length} items, panel numbers ${b + 1} to ${b + batch.length}.
-mood is one of: ${MS.MOODS.join(', ')}
-meme is one of: ${MS.MEME_TAGS.join(', ')}`;
+mood is one of: ${MS.MOODS.join(', ')}`;
       let text = await chat(prompt, images, o);
       let { items } = MS.parseAiReply(text);
       if (!items.length) {

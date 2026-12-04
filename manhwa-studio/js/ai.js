@@ -1,6 +1,6 @@
 /*
  * ai.js — Claude writes the narration script from the panel images, picks a
- * mood and an optional meme reaction for each panel, and writes the YouTube
+ * mood for each panel, and writes the YouTube
  * title, description, tags and thumbnail text.
  *
  * Uses the official Anthropic SDK (vendor/anthropic-sdk.js) straight from the
@@ -13,7 +13,6 @@
   const BATCH = 14; // panels per request
 
   MS.MOODS = ['calm', 'funny', 'tense', 'action', 'sad', 'dark', 'mystery', 'epic', 'romantic'];
-  MS.MEME_TAGS = ['none', 'shock', 'laugh', 'sus', 'facepalm', 'fire', 'sad', 'dead', 'rage', 'cool', 'bruh', 'wow', 'love'];
 
   MS.LANGUAGES = {
     hinglish: 'Hinglish (Hindi written in Roman letters, mixed with common English words, the way Indian YouTubers talk)',
@@ -77,8 +76,7 @@ For each panel you are shown, write the narration that plays while that panel is
 
 Also for each panel:
 - mood: the feeling of the moment (used to pick background music and effects).
-- meme: a reaction sticker ONLY for genuinely funny, shocking, cringe or hype beats, at most about one every 8 panels; otherwise "none".
-- meme_caption: 1-3 punchy words for the sticker when meme is not "none" (in the same language), else "".`;
+`;
   }
 
   function scriptSchema() {
@@ -89,8 +87,6 @@ Also for each panel:
           panel: z.number().int(),
           narration: z.string(),
           mood: z.enum(MS.MOODS),
-          meme: z.enum(MS.MEME_TAGS),
-          meme_caption: z.string(),
         })
       ),
       story_so_far: z.string(),
@@ -119,7 +115,7 @@ Also for each panel:
   /**
    * Write narration for every panel (in batches, carrying the story forward).
    * o: { apiKey, language, style, title, context, onProgress(done,total,text), signal }
-   * Sets p.narration, p.mood, p.meme on each panel.
+   * Sets p.narration and p.mood on each panel.
    */
   MS.writeScript = async function (proj, o) {
     const c = client(o.apiKey);
@@ -171,7 +167,6 @@ Also for each panel:
         if (!x) return;
         p.narration = x.narration.trim();
         p.mood = x.mood;
-        p.meme = x.meme && x.meme !== 'none' ? { tag: x.meme, caption: x.meme_caption || '' } : null;
       });
       story = out.story_so_far;
       recent = batch.map((p) => p.narration).filter(Boolean).slice(-3);
