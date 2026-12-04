@@ -177,23 +177,37 @@
   MS.voiceAllPanels = async function (panels, cfg, onProgress, signal) {
     if (!cfg.key && cfg.provider !== 'custom') throw new Error('Add your voice API key first.');
     const todo = panels.map((p, i) => i).filter((i) => panels[i].narration && (!panels[i].clip || panels[i].clipText !== panels[i].narration));
+    const total = todo.length;
     let done = 0;
+    const failed = [];
+    let firstErr = null;
     const worker = async () => {
       while (todo.length) {
         if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        // the server is down or the key is wrong: stop instead of failing every panel slowly
+        if (!done && failed.length >= 3) throw firstErr;
         const i = todo.shift();
         const p = panels[i];
         const prev = panels[i - 1] && panels[i - 1].narration;
         const next = panels[i + 1] && panels[i + 1].narration;
-        const ab = await synth(cfg, p.narration, prev, next, signal);
-        p.clip = await decodeToMono(ab);
-        p.clipText = p.narration;
-        p.clipSource = cfg.provider === 'custom' ? 'clone' : 'ai';
-        done++;
-        onProgress && onProgress(done, done + todo.length, `Voicing panel ${i + 1} (${done} done)…`);
+        try {
+          const ab = await synth(cfg, p.narration, prev, next, signal);
+          p.clip = await decodeToMono(ab);
+          p.clipText = p.narration;
+          p.clipSource = cfg.provider === 'custom' ? 'clone' : 'ai';
+          done++;
+        } catch (e) {
+          if (e && e.name === 'AbortError') throw e;
+          console.warn('voice failed for panel', i + 1, e);
+          firstErr = firstErr || e;
+          failed.push(i);
+        }
+        onProgress && onProgress(done + failed.length, total, `Voicing panel ${i + 1} (${done} done${failed.length ? ', ' + failed.length + ' failed' : ''})…`);
       }
     };
     await Promise.all([worker(), worker(), worker()]);
+    if (total && !done && firstErr) throw firstErr;
+    return { done, failed: failed.map((i) => i + 1), error: firstErr };
   };
 
   /** Pause after a panel's line, varied a little by mood so the pacing feels natural. */

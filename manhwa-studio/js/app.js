@@ -517,8 +517,16 @@
     if (!P.length) return;
     const s = aiSettings();
     const compat = $('aiMode').value === 'compat';
+    const one = !!opts.oneClick; // one-click: never stop half-way, skip what is not set up
+    const notes = [];
+    const hasScript = () => P.some((p) => p.narration);
+    const scriptAi = compat ? !!s.compat.base : !!s.apiKey;
     // keep the user's own script: Auto-make only adds the voice and YouTube text
     if (kind === 'all' && state.ownScript) kind = 'voice+meta';
+    if (one && kind === 'all' && !scriptAi) {
+      kind = 'voice+meta';
+      if (!hasScript()) notes.push('no script (no script AI set up)');
+    }
     if (kind === 'script' && state.ownScript && !confirm('This replaces your own script with an AI-written one. Continue?')) return;
     if (compat && (kind === 'script' || kind === 'all' || kind === 'meta') && !s.compat.base) { aiProgress(0, 'Add the free AI endpoint URL first (Script step).'); return; }
     if (!compat && (kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
@@ -530,41 +538,73 @@
     state.aiTask = ctrl;
     markSteps();
     pause();
+    const step = async (name, fn) => {
+      try {
+        await fn();
+      } catch (e) {
+        if (!one || (e && e.name === 'AbortError')) throw e;
+        console.error(e);
+        notes.push(`${name} failed: ${String((e && e.message) || e).replace(/[.\s]+$/, '')}`);
+      }
+    };
     try {
       if (kind === 'script' || kind === 'all') {
-        await (compat ? MS.writeScriptCompat : MS.writeScript)(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
-        state.scripted = true;
-        state.ownScript = false;
-        removeSkipped();
-        if (state.voice && state.voice.ai) state.aiDirty = true;
-        applyTiming();
-        renderPanels(true);
-        markSteps();
+        await step('Script', async () => {
+          try {
+            await (compat ? MS.writeScriptCompat : MS.writeScript)(proj, { ...s, signal: ctrl.signal, onProgress: (d, n, t) => aiProgress(d / n, t) });
+          } finally {
+            // keep whatever was written, even when a later batch failed
+            if (hasScript()) {
+              state.scripted = true;
+              state.ownScript = false;
+              if (P.every((p) => p.narration || p.skip)) removeSkipped();
+              if (state.voice && state.voice.ai) state.aiDirty = true;
+              applyTiming();
+              renderPanels(true);
+              markSteps();
+            }
+          }
+        });
       }
-      if (kind === 'voice' || kind === 'all' || kind === 'voice+meta') {
+      if ((kind === 'voice' || kind === 'all' || kind === 'voice+meta') && hasScript()) {
         const t = ttsSettings();
-        if (!t.key && t.provider !== 'custom') {
-          aiProgress(1, kind === 'all' ? 'Script ready. Add a voice API key (AI voice section) to make the voiceover.' : 'Add your voice API key first (AI voice section).');
-          if (kind === 'voice') return;
+        const voiceSet = t.provider === 'custom' ? !!t.url : !!t.key;
+        if (!voiceSet) {
+          if (kind === 'voice') { aiProgress(0, 'Set up your voice first (Voice step).'); return; }
+          notes.push('no voice (voice not set up in Voice step), subtitles added instead');
         } else {
-          await MS.voiceAllPanels(P, t, (d, n, text) => aiProgress(d / Math.max(1, n), text), ctrl.signal);
-          if (state.voice && !state.voice.ai) dropVoice();
-          state.voice = { ai: true };
-          state.aiDirty = true;
-          applyTiming();
-          renderPanels(true);
-          markSteps();
+          await step('Voice', async () => {
+            const r = await MS.voiceAllPanels(P, t, (d, n, text) => aiProgress(d / Math.max(1, n), text), ctrl.signal);
+            if (r && r.failed.length) notes.push(`voice failed on ${r.failed.length} panel(s) (${r.failed.slice(0, 8).join(', ')}${r.failed.length > 8 ? '…' : ''}): ${String((r.error && r.error.message) || r.error).replace(/[.\s]+$/, '')}. Press the AI voiceover button again to retry only those`);
+            if (state.voice && !state.voice.ai) dropVoice();
+            state.voice = { ai: true };
+            state.aiDirty = true;
+            applyTiming();
+            renderPanels(true);
+            markSteps();
+          });
         }
       }
       if (kind === 'all' || kind === 'meta' || kind === 'voice+meta') {
         aiProgress(0.95, 'Writing title, description and tags…');
-        await writeMeta();
+        try {
+          if (!scriptAi) throw new Error('no AI');
+          await writeMeta();
+        } catch (e) {
+          if (kind === 'meta' || (e && e.name === 'AbortError')) throw e;
+          console.warn(e);
+          await fillMeta(MS.templateMetadata(proj, s)); // simple title / description from a template
+        }
       }
-      aiProgress(1, kind === 'all' || kind === 'voice+meta' ? 'Done! Preview it, then Export. Upload to YouTube after export.' : 'Done');
-      if (opts.thenExport && state.voice) {
+      // with no voice the narration is shown as subtitles, so the video still tells the story
+      if (one && !state.voice && hasScript() && !$('subOn').checked) { $('subOn').checked = true; readStyle(); refreshCaptions(); }
+      const msg = notes.length ? 'Done, but: ' + notes.join('; ') + '.' : kind === 'all' || kind === 'voice+meta' ? 'Done! Preview it, then Export. Upload to YouTube after export.' : 'Done';
+      aiProgress(1, msg);
+      if (opts.thenExport) {
         state.aiTask = null;
         goStep(5);
         await doExport();
+        if (notes.length) setStatus('Video exported. Note: ' + notes.join('; ') + '.');
       }
     } catch (e) {
       console.error(e);
@@ -712,16 +752,24 @@
     const mode = $('aiMode').value;
     const key = !!$('aiKey').value.trim();
     const compatOk = mode === 'compat' && !!$('compatBase').value.trim();
-    const scriptOk = (mode === 'api' && key) || compatOk;
+    const aiOk = (mode === 'api' && key) || compatOk;
+    const own = state.ownScript && state.panels.some((p) => p.narration);
     items.push({
-      ok: scriptOk,
-      text: compatOk ? `Script AI: free (${$('compatPreset').selectedOptions[0].textContent.split(' (')[0]})` : scriptOk ? 'Script AI: Claude key added' : 'Script AI: choose "AI, free one-click" or add a Claude key (Script step)',
+      ok: aiOk || own,
+      soft: true,
+      text: own ? 'Script: your own script' : compatOk ? `Script AI: free (${$('compatPreset').selectedOptions[0].textContent.split(' (')[0]})` : aiOk ? 'Script AI: Claude key added' : 'Script AI not set up: the video will have no script. Choose "AI, free one-click", add a Claude key, or paste your own script (Script step)',
       step: 2,
     });
     const t = ttsSettings();
-    const voiceOk = t.provider === 'custom' ? !!t.url && !/xxxx|github\.io|\.py/.test(t.url) : !!t.key;
+    const badUrl = t.provider === 'custom' && /xxxx|github\.io|\.py(\?|$)/.test(t.url);
+    const voiceOk = t.provider === 'custom' ? !!t.url && !badUrl : !!t.key;
     const voiceName = { custom: 'your voice clone server', elevenlabs: 'ElevenLabs', cartesia: 'Cartesia', openai: 'OpenAI' }[t.provider];
-    items.push({ ok: voiceOk, text: voiceOk ? `Voice: ${voiceName}${t.provider !== 'custom' && t.voice ? ' (voice ' + t.voice.slice(0, 10) + '…)' : ''}` : `Voice: set up ${voiceName} (Voice step)`, step: 3 });
+    items.push({
+      ok: voiceOk,
+      soft: !badUrl,
+      text: voiceOk ? `Voice: ${voiceName}${t.provider !== 'custom' && t.voice ? ' (voice ' + t.voice.slice(0, 10) + '…)' : ''}` : badUrl ? 'Voice: the server URL is wrong. Paste the https://….trycloudflare.com/tts address your Kaggle notebook printed (Voice step)' : `Voice not set up (${voiceName}): the video gets subtitles instead of a voice (Voice step)`,
+      step: 3,
+    });
     if (t.provider !== 'custom' && voiceOk && !t.voice) items.push({ ok: false, soft: true, text: 'Tip: clone your voice (Voice step → 🧬 Clone my voice) to use it instead of a stock voice', step: 3 });
     const tl = targetSeconds();
     items.push({ ok: true, text: tl ? `Video length: ${fmt(tl)}` : 'Video length: as long as the voice (set one in Voice step → Timing)', step: 3 });
@@ -741,7 +789,7 @@
 
   function oneClick(auto) {
     if (!updateReady()) return;
-    runAi('all', { noConfirm: !!auto, thenExport: $('autoExport').checked });
+    runAi('all', { noConfirm: !!auto, thenExport: $('autoExport').checked, oneClick: true });
   }
 
   function useMyScript() {
