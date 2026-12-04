@@ -86,6 +86,7 @@
           <div class="field">
             <label for="aiMode">Who writes the script?</label>
             <select id="aiMode">
+              <option value="compat">AI, free one-click (FreeLLMAPI / OmniRoute / Gemini / OpenRouter)</option>
               <option value="free">AI, free copy-paste (ChatGPT / Gemini chat)</option>
               <option value="api">AI, with my own API keys (paid)</option>
             </select>
@@ -111,6 +112,33 @@
           <div class="field">
             <label for="aiContext">Notes for the AI (optional)</label>
             <textarea id="aiContext" rows="2" placeholder="Chapter range, main character names, what happened before…"></textarea>
+          </div>
+          <div class="compat-only">
+            <div class="field">
+              <label for="compatPreset">Free AI service</label>
+              <select id="compatPreset">
+                <option value="freellmapi">FreeLLMAPI on my computer (many free providers)</option>
+                <option value="omniroute">OmniRoute on my computer (many free providers)</option>
+                <option value="gemini">Google Gemini (free key)</option>
+                <option value="openrouter">OpenRouter (free models)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="compatBase">Endpoint URL</label>
+              <input type="text" id="compatBase" placeholder="http://localhost:3001/v1" />
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label for="compatKey">API key</label>
+                <input type="password" id="compatKey" placeholder="key" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="compatModel">Model</label>
+                <input type="text" id="compatModel" placeholder="auto" />
+              </div>
+            </div>
+            <small class="hint" id="compatHelp"></small>
+            <button class="btn" id="compatTest" type="button">▶ Test the AI</button>
           </div>
           <div class="field api-only">
             <label for="aiKey">Claude API key</label>
@@ -530,6 +558,7 @@
   <script src="js/free.js"></script>
   <script src="js/recorder.js"></script>
   <script src="js/reference.js"></script>
+  <script src="js/compat.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

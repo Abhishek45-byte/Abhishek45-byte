@@ -3,6 +3,19 @@
 Turn a **whole manhwa / webtoon chapter** into a long explainer video, right in the browser.
 Nothing is uploaded to a server: images, voiceover and the finished video stay on your computer.
 
+## Free AI for the one-click video (no Claude key)
+
+In the Script step, choose **"AI, free one-click"**, then pick a **Free AI service**, add its key and press **▶ Test the AI**. Every service below uses the official free tier of real providers with your own accounts:
+
+| Service | Endpoint | Model | Setup |
+|---|---|---|---|
+| **FreeLLMAPI** ([github](https://github.com/tashfeenahmed/freellmapi)) | `http://localhost:3001/v1` | `auto` | Run it on your computer and add your free provider keys (a Google / Gemini key is needed for reading panels). Start it with `DASHBOARD_ORIGINS=https://abhishek45-byte.github.io` so the browser may call it. |
+| **OmniRoute** ([github](https://github.com/cheaper-inference/OmniRoute)) | `http://localhost:20128/v1` | `auto/vision` | `npm install -g omniroute`, then `omniroute`. Connect providers and create an API key in its dashboard. Set `CORS_ALLOWED_ORIGINS=https://abhishek45-byte.github.io` (or add the site in its CORS setting). |
+| **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` | Free key from aistudio.google.com. |
+| **OpenRouter** | `https://openrouter.ai/api/v1` | a `:free` vision model | Free key from openrouter.ai. |
+
+Free tiers have rate limits. If a run stops on a limit, press the button again: panels that already have a line are skipped.
+
 ## ⚡ One-click video
 
 Step 1 has a **One-click video** card. Set it up once, then every chapter goes from upload to finished video in one go:
@@ -210,6 +223,7 @@ tools/voice_server.py  Kaggle / local server that exposes your voice clone to th
 js/free.js          free mode: panel sheets, chat prompts, reply import, template metadata
 js/recorder.js      teleprompter voice recorder (per-panel clips)
 js/reference.js     style from a reference video (Gemini prompt, or measuring a video file)
+js/compat.js        free AI via any OpenAI-compatible endpoint (FreeLLMAPI, OmniRoute, Gemini, OpenRouter)
 js/captions.js      subtitles: narration cut into short timed chunks
 js/music.js         mood sections + synthesised background music
 js/youtube.js       Google sign-in, resumable upload, thumbnail
