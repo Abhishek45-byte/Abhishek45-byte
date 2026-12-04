@@ -20,6 +20,9 @@
    */
   async function synthCustom(cfg, text, prev, next, signal) {
     if (!cfg.url) throw Object.assign(new Error('Add your voice server URL first.'), { status: 400 });
+    if (/xxxx/i.test(cfg.url)) {
+      throw Object.assign(new Error('That is the example link. Run the voice_server cell in Kaggle and copy the real https://….trycloudflare.com/tts link it prints.'), { status: 400 });
+    }
     const lang = cfg.language === 'english' ? 'en' : 'hi';
     const fill = (v) => (typeof v === 'string'
       ? v.replace(/\{text\}/g, text).replace(/\{lang\}/g, lang).replace(/\{voice\}/g, cfg.voice || '')
