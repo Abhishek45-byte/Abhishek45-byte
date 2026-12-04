@@ -279,8 +279,10 @@
       drawScene(ctx, W, H, proj, p, lt, 1);
     }
 
-    // meme reaction sticker
-    if (MS.drawMeme && p.meme && proj.style.memes !== false) MS.drawMeme(ctx, W, H, p, lt, i);
+    const subsOn = !!(proj.style.subtitles && proj.style.subtitles.on && proj.captions && proj.captions.length);
+
+    // subtitles
+    if (subsOn && MS.drawCaption) MS.drawCaption(ctx, W, H, proj, t);
 
     // fade from / to black at the very start and end
     const total = P[P.length - 1].start + P[P.length - 1].dur;

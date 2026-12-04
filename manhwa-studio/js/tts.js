@@ -10,6 +10,55 @@
     elevenlabs: 'ElevenLabs',
     openai: 'OpenAI',
     cartesia: 'Cartesia',
+    custom: 'My voice clone (my server)',
+  };
+
+  /**
+   * Your own voice-clone server. POSTs a JSON body (template with {text},
+   * {lang}, {voice}) and accepts: audio bytes, or JSON with base64 audio in
+   * "audio" / "audio_base64" / "wav", or an audio "url".
+   */
+  async function synthCustom(cfg, text, prev, next, signal) {
+    if (!cfg.url) throw Object.assign(new Error('Add your voice server URL first.'), { status: 400 });
+    const lang = cfg.language === 'english' ? 'en' : 'hi';
+    const fill = (v) => (typeof v === 'string'
+      ? v.replace(/\{text\}/g, text).replace(/\{lang\}/g, lang).replace(/\{voice\}/g, cfg.voice || '')
+      : Array.isArray(v) ? v.map(fill)
+      : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v);
+    let tpl;
+    try { tpl = JSON.parse(cfg.body || '{"text": "{text}", "language": "{lang}"}'); }
+    catch (e) { throw Object.assign(new Error('The request format is not valid JSON.'), { status: 400 }); }
+    const headers = { 'Content-Type': 'application/json' };
+    if (cfg.key) headers.Authorization = `Bearer ${cfg.key}`;
+    let res;
+    try {
+      res = await fetch(cfg.url, { method: 'POST', signal, headers, body: JSON.stringify(fill(tpl)) });
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      throw Object.assign(new Error(`Could not reach your voice server at ${cfg.url}. Is the Kaggle cell still running, and is the link current (it changes every run)?`), { status: 400 });
+    }
+    if (!res.ok) throw httpError('Voice server', res, await res.text().catch(() => ''));
+    const type = res.headers.get('content-type') || '';
+    if (/json/.test(type)) {
+      const j = await res.json();
+      const b64 = j.audio || j.audio_base64 || j.wav || j.data;
+      if (typeof b64 === 'string' && !/^https?:/.test(b64)) {
+        const raw = atob(b64.replace(/^data:[^,]*,/, ''));
+        const out = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+        return out.buffer;
+      }
+      const url = j.url || j.audio_url || (typeof b64 === 'string' ? b64 : null);
+      if (url) return (await fetch(new URL(url, cfg.url), { signal })).arrayBuffer();
+      throw new Error('The voice server answered JSON without audio ("audio", "audio_base64" or "url").');
+    }
+    return res.arrayBuffer();
+  }
+
+  /** Speak one sample line and return a playable URL (for the Test button). */
+  MS.testVoice = async function (cfg, text) {
+    const ab = await synth(cfg, text);
+    return URL.createObjectURL(new Blob([ab]));
   };
 
   async function synthElevenLabs(cfg, text, prev, next, signal) {
@@ -80,8 +129,7 @@
   }
 
   async function synth(cfg, text, prev, next, signal) {
-    if (cfg.provider === 'puter') return MS.Puter.speak(text, cfg);
-    const fn = cfg.provider === 'openai' ? synthOpenAI : cfg.provider === 'cartesia' ? synthCartesia : synthElevenLabs;
+    const fn = cfg.provider === 'openai' ? synthOpenAI : cfg.provider === 'cartesia' ? synthCartesia : cfg.provider === 'custom' ? synthCustom : synthElevenLabs;
     for (let attempt = 0; ; attempt++) {
       try {
         return await fn(cfg, text, prev, next, signal);
@@ -121,7 +169,7 @@
    * cfg: { provider, key, voice, model, instructions }
    */
   MS.voiceAllPanels = async function (panels, cfg, onProgress, signal) {
-    if (!cfg.key && cfg.provider !== 'puter') throw new Error('Add your voice API key first.');
+    if (!cfg.key && cfg.provider !== 'custom') throw new Error('Add your voice API key first.');
     const todo = panels.map((p, i) => i).filter((i) => panels[i].narration && (!panels[i].clip || panels[i].clipText !== panels[i].narration));
     let done = 0;
     const worker = async () => {
@@ -134,6 +182,7 @@
         const ab = await synth(cfg, p.narration, prev, next, signal);
         p.clip = await decodeToMono(ab);
         p.clipText = p.narration;
+        p.clipSource = cfg.provider === 'custom' ? 'clone' : 'ai';
         done++;
         onProgress && onProgress(done, done + todo.length, `Voicing panel ${i + 1} (${done} done)…`);
       }

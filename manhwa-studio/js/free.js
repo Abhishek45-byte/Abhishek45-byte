@@ -70,9 +70,8 @@ I am attaching ${sheets} image(s) ("panel sheets"). Together they show ${n} manh
 If I send the sheets in several parts, answer each part with only the panels in it and keep the story going.
 
 Reply with ONLY a JSON array, no other text, one item per panel:
-[{"panel": 1, "narration": "...", "mood": "calm", "meme": "none", "meme_caption": ""}, ...]
-mood is one of: ${MS.MOODS.join(', ')}
-meme is one of: ${MS.MEME_TAGS.join(', ')}`;
+[{"panel": 1, "narration": "...", "mood": "calm"}, ...]
+mood is one of: ${MS.MOODS.join(', ')}`;
   };
 
   /** Prompt for title / description / tags, from the script already on the panels. */
@@ -146,8 +145,6 @@ Reply with ONLY a JSON object, no other text:
       if (!p) continue;
       p.narration = String(x.narration != null ? x.narration : x.text || '').trim();
       p.mood = MS.MOODS.includes(x.mood) ? x.mood : p.mood || null;
-      const tag = String(x.meme || 'none').toLowerCase();
-      p.meme = tag !== 'none' && MS.MEMES[tag] ? { tag, caption: String(x.meme_caption || '') } : null;
       n++;
     }
     return n;
@@ -227,5 +224,91 @@ Reply with ONLY a JSON object, no other text:
       thumbnail_text: firstWords(hook, 3).toUpperCase(),
       thumbnail_panel: best + 1,
     });
+  };
+})();
+
+/*
+ * Your own script (plain text). Three ways it is matched to panels:
+ *  - numbered:  lines starting with "1.", "1)", "[1]", "#1", "Panel 1:" go to that panel
+ *  - lines:     one line / paragraph per panel, in order (when the counts are close)
+ *  - split:     any other text is split into sentences and spread across the
+ *               panels in order, busier / taller panels getting a bit more
+ */
+(function () {
+  const MS = window.MS;
+
+  // "Panel 3: …", "#3 …", "[3] …"  or  "3. …", "3) …", "3: …", "3 - …"
+  const PREFIXED_RE = /^\s*(?:panel\s*|#|\[)\s*(\d{1,4})\s*\]?\s*[.):\-–]?\s*(.*)$/i;
+  const BARE_RE = /^\s*(\d{1,4})\s*(?:[.):\-–]|\s+-)\s*(.*)$/;
+  const numMatch = (l) => l.match(PREFIXED_RE) || l.match(BARE_RE);
+
+  function sentences(text) {
+    const out = [];
+    const re = /[^.!?।\n]+(?:[.!?।]+["'”’)]*|\n|$)/g;
+    let m;
+    while ((m = re.exec(text))) {
+      const s = m[0].replace(/\s+/g, ' ').trim();
+      if (s) out.push(s);
+      if (m.index === re.lastIndex) re.lastIndex++;
+    }
+    return out;
+  }
+
+  /** Returns { mode, filled } */
+  MS.applyPlainScript = function (panels, text, mode = 'auto') {
+    const clean = String(text || '').replace(/\r/g, '').trim();
+    if (!clean || !panels.length) return { mode: 'none', filled: 0 };
+    const lines = clean.split('\n').map((l) => l.trim()).filter(Boolean);
+    const numbered = lines.map(numMatch).filter(Boolean);
+
+    // 1) numbered lines
+    if ((mode === 'auto' && numbered.length >= Math.max(2, lines.length * 0.6)) || mode === 'numbered') {
+      const by = new Map();
+      let cur = null;
+      for (const l of lines) {
+        const m = numMatch(l);
+        if (m) { cur = +m[1]; by.set(cur, (by.get(cur) ? by.get(cur) + ' ' : '') + m[2].trim()); }
+        else if (cur != null) by.set(cur, by.get(cur) + ' ' + l); // continuation line
+      }
+      let filled = 0;
+      panels.forEach((p, i) => {
+        if (by.has(i + 1)) { p.narration = by.get(i + 1).trim(); filled++; }
+        else p.narration = '';
+      });
+      return { mode: 'numbered', filled };
+    }
+
+    // 2) one paragraph / line per panel
+    const paras = clean.split(/\n\s*\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const units = paras.length > 1 ? paras : lines;
+    if ((mode === 'auto' && Math.abs(units.length - panels.length) <= Math.max(1, panels.length * 0.1)) || mode === 'lines') {
+      panels.forEach((p, i) => (p.narration = units[i] || ''));
+      if (units.length > panels.length) panels[panels.length - 1].narration += ' ' + units.slice(panels.length).join(' ');
+      return { mode: 'lines', filled: Math.min(units.length, panels.length) };
+    }
+
+    // 3) spread sentences over the panels by weight
+    const sents = sentences(clean);
+    const weights = panels.map((p) => Math.max(0.2, +p.weight || 1));
+    const wsum = weights.reduce((a, b) => a + b, 0);
+    const totalChars = sents.reduce((a, s) => a + s.length + 1, 0);
+    const out = panels.map(() => []);
+    let k = 0, used = 0, acc = 0;
+    for (let i = 0; i < panels.length; i++) {
+      acc += weights[i];
+      const target = (totalChars * acc) / wsum;
+      const panelsLeft = panels.length - i - 1;
+      // at least one sentence per panel while sentences remain; leave enough for the rest
+      while (k < sents.length && (out[i].length === 0 || used + sents[k].length / 2 < target) && sents.length - k > (out[i].length ? panelsLeft : 0) - 0) {
+        if (out[i].length && sents.length - k <= panelsLeft) break;
+        out[i].push(sents[k]);
+        used += sents[k].length + 1;
+        k++;
+      }
+    }
+    while (k < sents.length) out[panels.length - 1].push(sents[k++]);
+    let filled = 0;
+    panels.forEach((p, i) => { p.narration = out[i].join(' '); if (p.narration) filled++; });
+    return { mode: 'split', filled };
   };
 })();
