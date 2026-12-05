@@ -83,7 +83,7 @@
     };
     document.querySelectorAll('#steps button').forEach((b) => b.classList.toggle('done', !!done[b.dataset.step]));
     const has = state.panels.length > 0;
-    ['playBtn', 'exportBtn', 'reauto', 'autoMake', 'aiScript', 'freeSheets', 'freeCopy', 'freeImport', 'recVoice', 'templateMeta', 'myScriptApply'].forEach((id) => ($(id).disabled = !has || !!state.aiTask));
+    ['playBtn', 'exportBtn', 'reauto', 'autoMake', 'aiScript', 'freeSheets', 'freeCopy', 'freeImport', 'recVoice', 'templateMeta', 'myScriptApply', 'toHindi'].forEach((id) => ($(id).disabled = !has || !!state.aiTask));
     $('freeMetaCopy').disabled = !has || !state.scripted;
     $('aiVoice').disabled = !has || !state.scripted || !!state.aiTask;
     $('aiMeta').disabled = !has || !state.scripted || !!state.aiTask;
@@ -573,6 +573,10 @@
       }
       if ((kind === 'voice' || kind === 'all' || kind === 'voice+meta') && hasScript()) {
         let t = ttsSettings();
+        if ($('autoHindi').checked && $('aiLang').value !== 'english' && state.panels.some(needsHindi)) {
+          const note = await scriptToHindi(ctrl.signal);
+          if (note && /letters only/.test(note)) notes.push(note);
+        }
         const voiceSet = t.provider === 'local' ? true : t.provider === 'custom' ? !!t.url && !/xxxx|github\.io|\.py(\?|$)/.test(t.url) : !!t.key;
         const free = () => ({ ...t, provider: 'local' });
         if (!voiceSet) {
@@ -745,6 +749,65 @@
   }
 
   /** Drop the panels the AI marked as not worth showing (unless it dropped too many). */
+  /* ---------------- script → Hindi (Devanagari) for the voice ---------------- */
+  const latinShare = (s) => {
+    const l = (String(s).match(/[A-Za-z]/g) || []).length;
+    const d = (String(s).match(/[ऀ-ॿ]/g) || []).length;
+    return l + d ? l / (l + d) : 0;
+  };
+  const needsHindi = (p) => p.narration && latinShare(p.narration) > 0.3;
+
+  /** Turn every narration line that is in English letters into Hindi (Devanagari). Returns a short note. */
+  async function scriptToHindi(signal) {
+    const P = state.panels.filter(needsHindi);
+    if (!P.length) return '';
+    const s = aiSettings();
+    const compat = $('aiMode').value === 'compat';
+    const ai = compat ? !!s.compat.base : !!s.apiKey;
+    let via = 'AI';
+    if (ai) {
+      try {
+        for (let b = 0; b < P.length; b += 40) {
+          const batch = P.slice(b, b + 40);
+          aiProgress(b / P.length, `Converting the script to Hindi: lines ${b + 1}-${b + batch.length} of ${P.length}…`);
+          const out = await (compat ? MS.toHindiCompat(s.compat, batch.map((p) => p.narration), signal) : MS.toHindiClaude(s.apiKey, batch.map((p) => p.narration), signal));
+          if (out.length !== batch.length) throw new Error(`the AI returned ${out.length} lines for ${batch.length}`);
+          batch.forEach((p, i) => { if (out[i] && out[i].trim()) p.narration = out[i].trim(); });
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        console.warn(e);
+        via = `letters only (AI failed: ${String(e.message || e).replace(/[.\s]+$/, '')})`;
+      }
+    } else via = 'letters only (no AI set up)';
+    // whatever is still in English letters: convert the letters (fine for Hinglish)
+    for (const p of state.panels) if (needsHindi(p)) p.narration = MS.hinglishToDevanagari(p.narration);
+    state.aiDirty = true;
+    refreshCaptions();
+    renderPanels(true);
+    scheduleSave();
+    return `${P.length} line(s) converted to Hindi (${via})`;
+  }
+
+  async function toHindiClick() {
+    if (state.aiTask) return;
+    const ctrl = new AbortController();
+    state.aiTask = ctrl;
+    $('toHindi').disabled = true;
+    try {
+      const note = await scriptToHindi(ctrl.signal);
+      $('toHindiMeta').textContent = note || 'The script is already in Hindi letters.';
+      aiProgress(1, note || 'Already in Hindi');
+      if (note && state.voice && state.voice.ai) $('toHindiMeta').textContent += '. Press the AI voiceover button to make the voice again with the new lines.';
+    } catch (e) {
+      $('toHindiMeta').textContent = e.name === 'AbortError' ? 'Cancelled' : 'Failed: ' + e.message;
+    } finally {
+      state.aiTask = null;
+      $('toHindi').disabled = !state.panels.some((p) => p.narration);
+      markSteps();
+    }
+  }
+
   function removeSkipped() {
     const P = state.panels;
     const skip = P.filter((p) => p.skip).length;
@@ -1402,6 +1465,7 @@
   // AI
   $('autoMake').addEventListener('click', () => runAi('all'));
   $('aiScript').addEventListener('click', () => runAi('script'));
+  $('toHindi').addEventListener('click', toHindiClick);
   $('aiVoice').addEventListener('click', () => runAi('voice'));
   $('aiMeta').addEventListener('click', () => runAi('meta'));
   $('aiCancel').addEventListener('click', () => state.aiTask && state.aiTask.abort());
@@ -1536,7 +1600,7 @@
   });
   ttsHelp();
   // remember settings in this browser only
-  ['compatPreset', 'compatBase', 'compatKey', 'compatModel', 'optBest', 'optComedy', 'autoExport', 'autoRun', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'localVoice', 'localSpeed', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['compatPreset', 'compatBase', 'compatKey', 'compatModel', 'optBest', 'optComedy', 'autoExport', 'autoRun', 'autoHindi', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'localVoice', 'localSpeed', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
     const el = $(id);
     const isBox = el.type === 'checkbox';
     const v = store.get(id);

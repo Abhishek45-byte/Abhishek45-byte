@@ -112,6 +112,18 @@ mood is one of: ${MS.MOODS.join(', ')}`;
     o.onProgress && o.onProgress(P.length, P.length, 'Script ready');
   };
 
+  /** Lines → Hindi (Devanagari) with the free AI endpoint. */
+  MS.toHindiCompat = async function (cfg, lines, signal) {
+    let text = await MS.compatChat(cfg, MS.hindiPrompt(lines), null, signal);
+    let got = MS.extractJson(text).find((x) => x && Array.isArray(x.lines));
+    if (!got) {
+      text = await MS.compatChat(cfg, MS.hindiPrompt(lines) + '\n\nIMPORTANT: answer with the JSON object only.', null, signal);
+      got = MS.extractJson(text).find((x) => x && Array.isArray(x.lines));
+    }
+    if (!got) throw new Error('The AI did not return the Hindi lines. Try again or choose another model.');
+    return got.lines.map(String);
+  };
+
   MS.writeMetadataCompat = async function (proj, o) {
     const text = await MS.compatChat(o.compat, MS.freeMetaPrompt(proj, o), null, o.signal);
     const { meta } = MS.parseAiReply(text);

@@ -14,6 +14,36 @@
 
   MS.MOODS = ['calm', 'funny', 'tense', 'action', 'sad', 'dark', 'mystery', 'epic', 'romantic'];
 
+  /** Prompt for turning script lines into spoken Hindi (Devanagari). */
+  MS.hindiPrompt = function (lines) {
+    return `Rewrite each line below as natural spoken Hindi in Devanagari script, for a voiceover of a manhwa recap on YouTube.
+- If a line is English, translate it. If it is Hinglish in English letters, write the same words in Devanagari.
+- Keep it casual, the way a Hindi YouTuber talks. Common English words (hero, system, level, boss) may stay, but written in Devanagari.
+- Keep names of people and places (write them in Devanagari). Keep the jokes, punchlines and the meaning. Do not add or drop lines.
+- Numbers as words.
+
+Reply with ONLY this JSON: {"lines": ["...", "..."]} with exactly ${lines.length} items, in the same order.
+
+${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`;
+  };
+
+  /** Lines → Hindi (Devanagari) with Claude. */
+  MS.toHindiClaude = async function (apiKey, lines, signal) {
+    const { z } = AnthropicSDK;
+    const c = client(apiKey);
+    try {
+      const out = await parse(c, {
+        max_tokens: 16000,
+        output_config: { effort: 'low', format: AnthropicSDK.betaZodOutputFormat(z.object({ lines: z.array(z.string()) })) },
+        messages: [{ role: 'user', content: MS.hindiPrompt(lines) }],
+      }, signal);
+      return out.lines;
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      throw new Error(errorText(e));
+    }
+  };
+
   MS.LANGUAGES = {
     hinglish: 'Hinglish (Hindi written in Roman letters, mixed with common English words, the way Indian YouTubers talk)',
     hindi: 'Hindi in Devanagari script',

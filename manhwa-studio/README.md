@@ -83,6 +83,12 @@ Voice step → **Voice: Free voice in the browser** (the default). It runs on yo
 - It is not your own voice. For that, use your voice clone server or ElevenLabs / Cartesia.
 - One-click falls back to this voice by itself when your voice server or voice key is missing or not working, so the video always has a voice.
 
+## Hindi script for the voice
+
+Voices speak Hindi best from Hindi letters (देवनागरी). In the Script step, **🔤 Convert the script to Hindi** rewrites every line into spoken Hindi in Devanagari, whether it is English or Hinglish. It uses your AI (free or Claude). Without AI it only converts Hinglish letters.
+
+With **Do this by itself before every voiceover** ticked (the default), one-click does this before making the voice. Choose Language = English to switch it off.
+
 ## Clone your voice inside the app (ElevenLabs / Cartesia)
 
 You can clone your voice without Kaggle. In the Voice step, choose **ElevenLabs** or **Cartesia**, add that service's API key, and open **🧬 Clone my voice**:
