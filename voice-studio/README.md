@@ -1,0 +1,18 @@
+# Voice Studio
+
+Voice tools that run in the browser: https://abhishek45-byte.github.io/Abhishek45-byte/voice-studio/
+
+| Tab | What it does |
+|---|---|
+| 📝 Script → Voice | Paste or upload a script. Each line, sentence or paragraph becomes a clip. Redo any clip on its own. Download the full voiceover as WAV and the subtitles as .srt. You can set a target length, such as 23:40. |
+| 🧬 Clone my voice | Record or upload 20–60 s of your voice and clone it with ElevenLabs or Cartesia. You must tick a consent box. |
+| 🎚 Record & clean | Record or upload audio, then clean it: reduce hiss and hum, even out the volume, cut silence, shorten long pauses, change the speed. Download as WAV, or use it as a clone sample. |
+| अ Hinglish → Hindi | Turns Hindi written in English letters into देवनागरी, so voices read it with a Hindi accent. |
+| 🛰 Kaggle server | Steps and a check for your own voice clone served from a Kaggle notebook. |
+
+Voices:
+- **Free voice in the browser.** No server and no key. Uses Piper: Hindi male, Hindi female or English male. The voice downloads once, about 80 MB.
+- **Your Kaggle voice clone server.**
+- **ElevenLabs, Cartesia and OpenAI.** These need your own API key, which stays in this browser.
+
+The voice code is shared with Manhwa Studio (`../manhwa-studio/js/tts.js`, `localvoice.js`).

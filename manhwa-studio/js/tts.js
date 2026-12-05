@@ -61,6 +61,9 @@
     return res.arrayBuffer();
   }
 
+  /** Speak one line with any provider; returns the audio bytes (ArrayBuffer). */
+  MS.synth = (cfg, text, prev, next, signal) => synth(cfg, text, prev, next, signal);
+
   /** Speak one sample line and return a playable URL (for the Test button). */
   MS.testVoice = async function (cfg, text) {
     const ab = await synth(cfg, text);

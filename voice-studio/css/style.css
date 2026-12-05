@@ -1,0 +1,124 @@
+[hidden] { display: none !important; }
+:root {
+  --bg: #f3f2f7;
+  --surface: #ffffff;
+  --surface-2: #f6f5fa;
+  --border: #e2e0ea;
+  --text: #1c1a24;
+  --muted: #6b6878;
+  --accent: #7c4dff;
+  --accent-ink: #ffffff;
+  --accent-soft: #efe9ff;
+  --ok: #1f9d63;
+  --danger: #d6345b;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f0e14; --surface: #18171f; --surface-2: #201f29; --border: #2e2c3a; --text: #ecebf3;
+    --muted: #9a97aa; --accent: #9b7bff; --accent-ink: #120c26; --accent-soft: #2a2245;
+    --ok: #4cc98f; --danger: #ff6f8f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f0e14; --surface: #18171f; --surface-2: #201f29; --border: #2e2c3a; --text: #ecebf3;
+  --muted: #9a97aa; --accent: #9b7bff; --accent-ink: #120c26; --accent-soft: #2a2245;
+  --ok: #4cc98f; --danger: #ff6f8f; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: baseline; gap: 8px; }
+h2 small { color: var(--muted); font-weight: 500; font-size: 12px; }
+a { color: var(--accent); }
+
+.top {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand p { margin: 0; color: var(--muted); font-size: 12px; }
+.logo { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--accent-soft); font-size: 20px; }
+.status { font-size: 12px; color: var(--muted); max-width: 520px; text-align: right; }
+
+.tabs {
+  display: flex; gap: 6px; padding: 10px 20px; overflow-x: auto; background: var(--surface);
+  border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5;
+}
+.tabs button {
+  flex: none; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.tabs button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+main { max-width: 980px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 16px; }
+.tab { display: none; gap: 16px; }
+.tab.on { display: grid; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; align-items: end; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; min-width: 0; }
+.field.wide { grid-column: 1 / -1; }
+label { font-size: 12px; font-weight: 600; color: var(--muted); }
+input[type="text"], input[type="url"], input[type="password"], select, textarea {
+  width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); font: inherit;
+}
+textarea { resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); font-weight: 500; margin-top: 10px; }
+
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.btn {
+  padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.file { display: inline-flex; align-items: center; }
+.btn.rec { border-color: var(--danger); color: var(--danger); }
+.hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.hint.err { color: var(--danger); }
+.hint.good { color: var(--ok); }
+
+.progress { margin-top: 12px; height: 8px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.progress > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+audio { width: 100%; margin-top: 12px; }
+
+.clips { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; counter-reset: c; }
+.clips li {
+  display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: center;
+  padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
+}
+.clips li::before { counter-increment: c; content: counter(c); color: var(--muted); font-size: 12px; text-align: center; }
+.clips li.bad { border-color: var(--danger); }
+.clips li.busy { border-color: var(--accent); }
+.clips textarea { min-height: 38px; padding: 6px 8px; }
+.clips .acts { display: flex; gap: 4px; align-items: center; }
+.clips .acts .btn { padding: 6px 10px; }
+.clips .dur { font-size: 11px; color: var(--muted); min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.clips .err { grid-column: 2 / -1; color: var(--danger); font-size: 12px; }
+
+.read { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--accent-soft); font-size: 14px; }
+.steps { padding-left: 20px; margin: 0; display: grid; gap: 8px; }
+pre { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; overflow-x: auto; font-size: 12px; margin: 6px 0 0; }
+code { font-size: 12px; }
+.adv { margin-top: 12px; }
+.adv summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.foot { text-align: center; color: var(--muted); font-size: 12px; padding: 0 16px 30px; }
+
+body:not(.p-local) .p-local, body:not(.p-custom) .p-custom, body:not(.p-key) .p-key { display: none; }
+
+@media (max-width: 640px) {
+  .top, .tabs { padding-left: 16px; padding-right: 16px; }
+  main { padding: 12px 16px 32px; }
+  .two { grid-template-columns: 1fr; }
+  .status { text-align: left; }
+  .clips li { grid-template-columns: 22px 1fr; }
+  .clips .acts { grid-column: 2; }
+  .clips textarea { min-height: 56px; }
+}
