@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+
+# rendered videos (too big for git)
+*.mp4
