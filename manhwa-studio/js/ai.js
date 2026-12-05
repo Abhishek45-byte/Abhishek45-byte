@@ -18,7 +18,8 @@
   MS.hindiPrompt = function (lines) {
     return `Rewrite each line below as natural spoken Hindi in Devanagari script, for a voiceover of a manhwa recap on YouTube.
 - If a line is English, translate it. If it is Hinglish in English letters, write the same words in Devanagari.
-- Keep it casual, the way a Hindi YouTuber talks. Common English words (hero, system, level, boss) may stay, but written in Devanagari.
+- Make it sound like an energetic, funny Hindi YouTuber telling the story to friends: short punchy sentences, exclamations, the odd "भाई", rhetorical questions, comic timing on the punchlines. Natural spoken Hindi, never bookish.
+- Common English words (hero, system, level, boss) may stay, but written in Devanagari.
 - Keep names of people and places (write them in Devanagari). Keep the jokes, punchlines and the meaning. Do not add or drop lines.
 - Numbers as words.
 

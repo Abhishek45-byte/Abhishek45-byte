@@ -43,6 +43,11 @@
       if (payload && typeof payload === 'object' && !Array.isArray(payload) && !('text_hi' in payload) && lang === 'hi' && MS.hinglishToDevanagari) {
         payload.text_hi = MS.hinglishToDevanagari(text);
       }
+      // delivery: how energetic the voice is, and the panel's mood (funny, action, sad…)
+      if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        if (!('energy' in payload)) payload.energy = cfg.energy || 'energetic';
+        if (!('mood' in payload) && cfg.mood) payload.mood = cfg.mood;
+      }
       res = await fetch(cfg.url, { method: 'POST', signal, headers, body: JSON.stringify(payload) });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
@@ -200,7 +205,7 @@
         const prev = panels[i - 1] && panels[i - 1].narration;
         const next = panels[i + 1] && panels[i + 1].narration;
         try {
-          const ab = await synth(cfg, p.narration, prev, next, signal);
+          const ab = await synth({ ...cfg, mood: p.mood }, p.narration, prev, next, signal);
           p.clip = await decodeToMono(ab);
           p.clipText = p.narration;
           p.clipSource = cfg.provider === 'custom' ? 'clone' : 'ai';

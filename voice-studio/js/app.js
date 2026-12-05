@@ -17,7 +17,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   /* ---------------- settings ---------------- */
-  const SAVED = ['provider', 'lang', 'localVoice', 'localSpeed', 'url', 'script', 'split', 'gap', 'target', 'body'];
+  const SAVED = ['provider', 'lang', 'localVoice', 'localSpeed', 'energy', 'url', 'script', 'split', 'gap', 'target', 'body'];
   for (const id of SAVED) {
     const v = store.get(id);
     if (v != null && $(id)) $(id).value = v;
@@ -59,10 +59,11 @@
       body: $('body').value,
       localVoice: $('localVoice').value,
       localSpeed: $('localSpeed').value,
+      energy: $('energy').value,
       onStatus,
     };
   }
-  const sig = (c) => [c.provider, c.voice, c.language, c.url, c.localVoice, c.localSpeed].join('|');
+  const sig = (c) => [c.provider, c.voice, c.language, c.url, c.localVoice, c.localSpeed, c.energy].join('|');
   function checkCfg(c) {
     if ((c.provider === 'elevenlabs' || c.provider === 'cartesia' || c.provider === 'openai') && !c.key) throw new Error('Add your API key first (Voice section).');
     if (c.provider === 'custom' && !c.url) throw new Error('Add your voice server URL first (see the Kaggle server tab).');

@@ -122,17 +122,35 @@ def _split_text(text, limit=240):
     return out or [text]
 
 
-def _chatterbox_say(model, text, language):
+# How expressive Chatterbox is. Chatterbox's own advice: for expressive or dramatic
+# speech use a lower cfg_weight (about 0.3) and a higher exaggeration (0.7 or more).
+ENERGY = {  # energy: (exaggeration, cfg_weight)
+    "calm": (0.45, 0.5),
+    "normal": (0.6, 0.45),
+    "energetic": (0.8, 0.35),
+    "dramatic": (1.0, 0.3),
+}
+MOOD_BOOST = {"funny": 0.12, "action": 0.12, "epic": 0.15, "tense": 0.06, "mystery": 0.0,
+              "dark": 0.0, "calm": -0.12, "sad": -0.12, "romantic": -0.06}
+
+
+def _chatterbox_say(model, text, language, energy="energetic", mood=""):
     sample = _voice_sample()
     if not sample:
         raise FileNotFoundError("No voice sample found. Add your recording as a Kaggle dataset (Add Input), or set SPEAKER_WAV = '/kaggle/input/…/your_voice.wav' and run this cell again.")
     lang = "en" if str(language).startswith("en") else "hi"
+    exa, cfgw = ENERGY.get(str(energy), ENERGY["energetic"])
+    exa = max(0.25, min(1.3, exa + MOOD_BOOST.get(str(mood), 0.0)))
+    style = dict(exaggeration=exa, cfg_weight=cfgw, temperature=0.8)
     pieces = []
     for chunk in _split_text(text):
         try:
-            wav = model.generate(chunk, language_id=lang, audio_prompt_path=sample)
-        except TypeError:  # English-only Chatterbox
-            wav = model.generate(chunk, audio_prompt_path=sample)
+            wav = model.generate(chunk, language_id=lang, audio_prompt_path=sample, **style)
+        except TypeError:
+            try:  # English-only Chatterbox
+                wav = model.generate(chunk, audio_prompt_path=sample, **style)
+            except TypeError:  # an older version without the style settings
+                wav = model.generate(chunk, audio_prompt_path=sample)
         pieces.append(wav.squeeze().detach().float().cpu().numpy())
     try:
         import numpy as np
@@ -145,7 +163,7 @@ def _chatterbox_say(model, text, language):
     return numpy_to_wav(out, sample_rate=model.sr)
 
 
-def synthesize(text: str, language: str, text_hi: str = "") -> bytes:
+def synthesize(text: str, language: str, text_hi: str = "", energy: str = "energetic", mood: str = "") -> bytes:
     """Return the audio (WAV or MP3 bytes) of `text` spoken in your cloned voice.
 
     `language` is "hi" (Hindi / Hinglish) or "en" (English).
@@ -178,7 +196,7 @@ def synthesize(text: str, language: str, text_hi: str = "") -> bytes:
     cb = _find_chatterbox() or _load_chatterbox()
     if cb is not None:
         say = text_hi if (text_hi and not str(language).startswith("en")) else text
-        return _chatterbox_say(cb, say, language)
+        return _chatterbox_say(cb, say, language, energy, mood)
 
     # Test mode: a beep instead of a voice, to check the connection.
     if os.environ.get("MANHWA_VOICE_DEMO") == "1":
@@ -257,10 +275,12 @@ class Handler(BaseHTTPRequestHandler):
             text = str(data.get("text", "")).strip()
             language = str(data.get("language", "hi"))[:5] or "hi"
             text_hi = str(data.get("text_hi", "")).strip()
+            energy = str(data.get("energy", "energetic"))[:20]
+            mood = str(data.get("mood", ""))[:20]
             if not text:
                 raise ValueError("no text")
             with _lock:
-                audio = synthesize(text, language, text_hi)
+                audio = synthesize(text, language, text_hi, energy, mood)
             ctype = "audio/wav" if audio[:4] == b"RIFF" else "audio/mpeg"
             self.send_response(200)
             self._cors()
