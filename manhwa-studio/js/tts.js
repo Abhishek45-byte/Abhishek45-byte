@@ -135,6 +135,7 @@
   }
 
   async function synth(cfg, text, prev, next, signal) {
+    if (cfg.provider === 'local') return MS.synthLocal(cfg, text, signal, cfg.onStatus);
     const fn = cfg.provider === 'openai' ? synthOpenAI : cfg.provider === 'cartesia' ? synthCartesia : cfg.provider === 'custom' ? synthCustom : synthElevenLabs;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -175,7 +176,7 @@
    * cfg: { provider, key, voice, model, instructions }
    */
   MS.voiceAllPanels = async function (panels, cfg, onProgress, signal) {
-    if (!cfg.key && cfg.provider !== 'custom') throw new Error('Add your voice API key first.');
+    if (!cfg.key && cfg.provider !== 'custom' && cfg.provider !== 'local') throw new Error('Add your voice API key first.');
     const todo = panels.map((p, i) => i).filter((i) => panels[i].narration && (!panels[i].clip || panels[i].clipText !== panels[i].narration));
     const total = todo.length;
     let done = 0;
@@ -205,7 +206,10 @@
         onProgress && onProgress(done + failed.length, total, `Voicing panel ${i + 1} (${done} done${failed.length ? ', ' + failed.length + ' failed' : ''})…`);
       }
     };
-    await Promise.all([worker(), worker(), worker()]);
+    if (cfg.provider === 'local') {
+      await MS.prepareLocalVoice(cfg, (text) => onProgress && onProgress(0, total, text));
+      await worker(); // one at a time: it runs on this computer
+    } else await Promise.all([worker(), worker(), worker()]);
     if (total && !done && firstErr) throw firstErr;
     return { done, failed: failed.map((i) => i + 1), error: firstErr };
   };

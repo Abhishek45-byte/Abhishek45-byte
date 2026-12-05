@@ -280,7 +280,7 @@ details.plain[open] > summary h2::after { content: "▴"; }
 .sub-opts { margin-top: 2px; }
 .topbar { flex-wrap: wrap; }
 
-body:not(.tts-custom) .custom-voice, body.tts-custom .key-voice { display: none !important; }
+body:not(.tts-custom) .custom-voice, body.tts-custom .key-voice, body.tts-local .key-voice, body:not(.tts-local) .local-voice { display: none !important; }
 
 body:not(.tts-clonable) .clone-voice { display: none !important; }
 .clone-read { margin: 8px 0; padding: 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; line-height: 1.5; }
