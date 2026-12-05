@@ -38,7 +38,12 @@
     if (cfg.key) headers.Authorization = `Bearer ${cfg.key}`;
     let res;
     try {
-      res = await fetch(cfg.url, { method: 'POST', signal, headers, body: JSON.stringify(fill(tpl)) });
+      const payload = fill(tpl);
+      // Hindi written in English letters, also in Devanagari: voice models such as Chatterbox read that far better
+      if (payload && typeof payload === 'object' && !Array.isArray(payload) && !('text_hi' in payload) && lang === 'hi' && MS.hinglishToDevanagari) {
+        payload.text_hi = MS.hinglishToDevanagari(text);
+      }
+      res = await fetch(cfg.url, { method: 'POST', signal, headers, body: JSON.stringify(payload) });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       throw Object.assign(new Error(`Could not reach your voice server at ${cfg.url}. Is the Kaggle cell still running, and is the link current (it changes every run)?`), { status: 400 });
