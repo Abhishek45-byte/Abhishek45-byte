@@ -223,11 +223,13 @@ Comedy: like a popular Hindi recap creator, add short punchlines and witty one-l
   /** Chapter markers every ~ total/8 seconds (YouTube needs 0:00 first, >= 10 s apart). */
   MS.chapterMarks = function (P) {
     const total = P.length ? P[P.length - 1].start + P[P.length - 1].dur : 0;
+    const off = MS.trailerSeconds ? MS.trailerSeconds(P) : 0; // the trailer plays first
     const marks = [];
+    if (off) marks.push({ t: 0, line: 'Trailer: best moments of this video', panel: 0 });
     const step = Math.max(60, total / 8);
     for (let t = 0; t < total - 30; t += step) {
       const i = MS.findPanelIndex(P, t);
-      marks.push({ t: Math.round(P[i].start), line: (P[i].narration || '').slice(0, 140), panel: i });
+      marks.push({ t: Math.round(P[i].start + off), line: (P[i].narration || '').slice(0, 140), panel: i });
     }
     if (marks[0]) marks[0].t = 0;
     return marks;

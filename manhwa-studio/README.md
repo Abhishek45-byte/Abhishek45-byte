@@ -83,6 +83,12 @@ Voice step → **Voice: Free voice in the browser** (the default). It runs on yo
 - It is not your own voice. For that, use your voice clone server or ElevenLabs / Cartesia.
 - One-click falls back to this voice by itself when your voice server or voice key is missing or not working, so the video always has a voice.
 
+## Trailer at the start
+
+In the Export step, the **Trailer at the start** setting chooses a 20 s, 30 s (default), 45 s or 1 min trailer, or none. The trailer is made of the video's best moments: action, epic, funny and tense panels, each with its own voice line, cut fast with a ⚡ HIGHLIGHTS badge. After a flash, the full video plays from the beginning.
+
+It is only added when you export, so editing is not affected. The YouTube chapters start with "Trailer" at 0:00 and shift the other chapters by the trailer's length.
+
 ## Hindi script for the voice
 
 Voices speak Hindi best from Hindi letters (देवनागरी). In the Script step, **🔤 Convert the script to Hindi** rewrites every line into spoken Hindi in Devanagari, whether it is English or Hinglish. It uses your AI (free or Claude). Without AI it only converts Hinglish letters.
@@ -240,6 +246,7 @@ js/free.js          free mode: panel sheets, chat prompts, reply import, templat
 js/recorder.js      teleprompter voice recorder (per-panel clips)
 js/reference.js     style from a reference video (Gemini prompt, or measuring a video file)
 js/compat.js        free AI via any OpenAI-compatible endpoint (FreeLLMAPI, OmniRoute, Gemini, OpenRouter)
+js/trailer.js       trailer of the best moments in front of the exported video
 js/captions.js      subtitles: narration cut into short timed chunks
 js/music.js         mood sections + synthesised background music
 js/youtube.js       Google sign-in, resumable upload, thumbnail

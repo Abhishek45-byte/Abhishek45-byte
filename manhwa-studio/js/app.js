@@ -809,6 +809,11 @@
     }
   }
 
+  MS.trailerSeconds = (P) => {
+    const s = +$('optTrailer').value;
+    return s ? MS.planTrailer(P, s).seconds : 0;
+  };
+
   function removeSkipped() {
     const P = state.panels;
     const skip = P.filter((p) => p.skip).length;
@@ -1133,7 +1138,12 @@
     const fps = +$('optFps').value;
     const mbps = res >= 2160 ? 35 : res >= 1440 ? 14 : res >= 1080 ? 8 : 5;
     const bitrate = Math.round((mbps * 1e6 * fps) / 30);
-    const dur = total();
+    // trailer in front: built only for the export, the project itself is unchanged
+    const trailerSec = +$('optTrailer').value;
+    const tr = trailerSec ? MS.withTrailer(proj, state.voice, trailerSec) : { proj, voice: state.voice, total: total(), trailer: 0 };
+    const dur = tr.total;
+    let xpa = state.voice ? state.pa : null;
+    if (tr.trailer && tr.voice && tr.voice.data) xpa = MS.findPauses(MS.analyzeVoice(tr.voice), +$('optPauseSens').value / 100);
     const fast = MS.canFastExport();
 
     const estBytes = ((bitrate + 160000) * dur) / 8;
@@ -1163,14 +1173,14 @@
     if (musicMode() === 'auto' && !state.autoMusic) { musicSeq++; state.autoMusic = await MS.buildAutoMusic(state.panels); }
     const music = currentMusic();
     const audio = {
-      voice: state.voice,
+      voice: tr.voice,
       music,
-      envelope: music ? MS.duckEnvelope(state.voice ? state.pa : null, Math.ceil((dur + 2) / MS.FRAME), +$('optMusicVol').value / 100) : null,
+      envelope: music ? MS.duckEnvelope(xpa, Math.ceil((dur + 2) / MS.FRAME), +$('optMusicVol').value / 100) : null,
     };
     const t0 = performance.now();
     try {
       let blob, ext;
-      const opts = { proj, W, H, fps, bitrate, audio, total: dur, onProgress, signal: ctrl.signal, fileHandle, estBytes };
+      const opts = { proj: tr.proj, W, H, fps, bitrate, audio, total: dur, onProgress, signal: ctrl.signal, fileHandle, estBytes };
       if (fast) {
         blob = await MS.exportMp4(opts);
         ext = 'mp4';
@@ -1194,7 +1204,7 @@
       }
       const secs = Math.round((performance.now() - t0) / 1000);
       onProgress(1, `Done in ${fmt(secs)}`);
-      setStatus(`Exported ${W}×${H} ${ext.toUpperCase()} (${fmt(dur)})`);
+      setStatus(`Exported ${W}×${H} ${ext.toUpperCase()} (${fmt(dur)}${tr.trailer ? `, with a ${fmt(tr.trailer)} trailer first` : ''})`);
       state.exported = true;
       markSteps();
       if (blob && $('ytAuto').checked) uploadVideo(blob);
@@ -1601,7 +1611,7 @@
   });
   ttsHelp();
   // remember settings in this browser only
-  ['compatPreset', 'compatBase', 'compatKey', 'compatModel', 'optBest', 'optComedy', 'autoExport', 'autoRun', 'autoHindi', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'localVoice', 'localSpeed', 'ttsEnergy', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['compatPreset', 'compatBase', 'compatKey', 'compatModel', 'optBest', 'optComedy', 'autoExport', 'autoRun', 'autoHindi', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'localVoice', 'localSpeed', 'ttsEnergy', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes', 'optTrailer'].forEach((id) => {
     const el = $(id);
     const isBox = el.type === 'checkbox';
     const v = store.get(id);

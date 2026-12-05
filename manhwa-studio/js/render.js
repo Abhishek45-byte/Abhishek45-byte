@@ -284,6 +284,22 @@
     // subtitles
     if (subsOn && MS.drawCaption) MS.drawCaption(ctx, W, H, proj, t);
 
+    // a small "HIGHLIGHTS" badge while the trailer plays
+    if (proj.trailerEnd && t < proj.trailerEnd - 0.5) {
+      const fs = Math.round(Math.min(W, H) * 0.032);
+      ctx.save();
+      ctx.font = `800 ${fs}px system-ui, sans-serif`;
+      const label = '⚡ HIGHLIGHTS';
+      const w = ctx.measureText(label).width + fs * 1.2, h = fs * 1.7;
+      ctx.globalAlpha = Math.min(1, t / 0.4, (proj.trailerEnd - 0.5 - t) / 0.3);
+      ctx.fillStyle = 'rgba(220, 30, 60, 0.9)';
+      ctx.fillRect(fs, fs, w, h);
+      ctx.fillStyle = '#fff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, fs * 1.6, fs + h / 2);
+      ctx.restore();
+    }
+
     // fade from / to black at the very start and end
     const total = P[P.length - 1].start + P[P.length - 1].dur;
     const edge = Math.min(t / 0.5, (total - t) / 0.8);

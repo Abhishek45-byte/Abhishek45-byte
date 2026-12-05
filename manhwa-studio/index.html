@@ -455,7 +455,18 @@
                 <option value="60">60 fps</option>
               </select>
             </div>
+            <div class="field">
+              <label for="optTrailer">Trailer at the start</label>
+              <select id="optTrailer">
+                <option value="0">No trailer</option>
+                <option value="20">20 s trailer</option>
+                <option value="30" selected>30 s trailer</option>
+                <option value="45">45 s trailer</option>
+                <option value="60">1 min trailer</option>
+              </select>
+            </div>
           </div>
+          <small class="hint" id="trailerNote">The best moments (action, funny, epic panels with their voice) play first, then the full video from the start.</small>
           <button class="btn primary" id="exportBtn" type="button" disabled>Export video</button>
           <div class="progress" id="progressWrap" hidden>
             <div class="bar"><div id="progressBar"></div></div>
@@ -597,6 +608,7 @@
   <script src="js/tts.js"></script>
     <script src="js/localvoice.js"></script>
   <script src="js/captions.js"></script>
+    <script src="js/trailer.js"></script>
   <script src="js/music.js"></script>
   <script src="js/youtube.js"></script>
   <script src="js/free.js"></script>
