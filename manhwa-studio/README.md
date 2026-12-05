@@ -74,6 +74,15 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
 
+## Free voice in the browser (no server, no key)
+
+Voice step → **Voice: Free voice in the browser** (the default). It runs on your own computer with [Piper](https://github.com/rhasspy/piper) neural voices: Hindi male (Pratham), Hindi female (Priyamvada) or English male (Ryan).
+
+- The first time, it downloads the voice engine and the voice (about 80 MB). After that the browser keeps them.
+- Hinglish written in English letters ("Lekin ek raat sab badal gaya") is turned into Hindi letters first, so it is read in Hindi.
+- It is not your own voice. For that, use your voice clone server or ElevenLabs / Cartesia.
+- One-click falls back to this voice by itself when your voice server or voice key is missing or not working, so the video always has a voice.
+
 ## Clone your voice inside the app (ElevenLabs / Cartesia)
 
 You can clone your voice without Kaggle. In the Voice step, choose **ElevenLabs** or **Cartesia**, add that service's API key, and open **🧬 Clone my voice**:
@@ -219,6 +228,7 @@ js/timeline.js      waveform timeline with draggable panel changes
 js/export.js        MP4 export (WebCodecs + mp4-muxer), WebM fallback
 js/ai.js            Claude: script from panel images, YouTube metadata
 js/tts.js           voice per panel: your voice clone server, ElevenLabs, OpenAI, Cartesia
+js/localvoice.js     free voice in the browser (Piper via onnxruntime-web), Hinglish → Devanagari
 tools/voice_server.py  Kaggle / local server that exposes your voice clone to the app
 js/free.js          free mode: panel sheets, chat prompts, reply import, template metadata
 js/recorder.js      teleprompter voice recorder (per-panel clips)

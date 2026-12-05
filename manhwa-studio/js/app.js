@@ -489,13 +489,18 @@
       language: $('aiLang').value,
       url: $('ttsUrl').value.trim(),
       body: $('ttsBody').value,
+      localVoice: $('localVoice').value,
+      localSpeed: $('localSpeed').value,
     };
   }
   function ttsHelp() {
     const v = $('ttsProvider').value;
     document.body.classList.toggle('tts-custom', v === 'custom');
+    document.body.classList.toggle('tts-local', v === 'local');
     document.body.classList.toggle('tts-clonable', v === 'elevenlabs' || v === 'cartesia');
-    $('ttsHelp').textContent = v === 'custom'
+    $('ttsHelp').textContent = v === 'local'
+      ? 'Free and works without any server or key. It runs on this computer: the first time it downloads the voice (about 80 MB, kept for next time). Hinglish written in English letters is read in Hindi. Not your own voice: for that use your voice clone server or ElevenLabs.'
+      : v === 'custom'
       ? 'In a Kaggle cell (Internet on) run the 2 lines from the README (wget voice_server.py, then %run -i voice_server.py). Paste here ONLY the link it prints, ending in .trycloudflare.com/tts.'
       : v === 'openai'
       ? 'OpenAI voices: onyx, ash, ballad, coral, echo, fable, nova, sage, shimmer, verse.'
@@ -567,23 +572,35 @@
         });
       }
       if ((kind === 'voice' || kind === 'all' || kind === 'voice+meta') && hasScript()) {
-        const t = ttsSettings();
-        const voiceSet = t.provider === 'custom' ? !!t.url : !!t.key;
+        let t = ttsSettings();
+        const voiceSet = t.provider === 'local' ? true : t.provider === 'custom' ? !!t.url && !/xxxx|github\.io|\.py(\?|$)/.test(t.url) : !!t.key;
+        const free = () => ({ ...t, provider: 'local' });
         if (!voiceSet) {
-          if (kind === 'voice') { aiProgress(0, 'Set up your voice first (Voice step).'); return; }
-          notes.push('no voice (voice not set up in Voice step), subtitles added instead');
-        } else {
-          await step('Voice', async () => {
-            const r = await MS.voiceAllPanels(P, t, (d, n, text) => aiProgress(d / Math.max(1, n), text), ctrl.signal);
-            if (r && r.failed.length) notes.push(`voice failed on ${r.failed.length} panel(s) (${r.failed.slice(0, 8).join(', ')}${r.failed.length > 8 ? '…' : ''}): ${String((r.error && r.error.message) || r.error).replace(/[.\s]+$/, '')}. Press the AI voiceover button again to retry only those`);
-            if (state.voice && !state.voice.ai) dropVoice();
-            state.voice = { ai: true };
-            state.aiDirty = true;
-            applyTiming();
-            renderPanels(true);
-            markSteps();
-          });
+          if (kind === 'voice' && !one) { aiProgress(0, 'Set up your voice first (Voice step), or choose "Free voice in the browser".'); return; }
+          notes.push(`voice not set up, so the free browser voice was used`);
+          t = free();
         }
+        const voiceIt = async () => {
+          const r = await MS.voiceAllPanels(P, t, (d, n, text) => aiProgress(d / Math.max(1, n), text), ctrl.signal);
+          if (r && r.failed.length) notes.push(`voice failed on ${r.failed.length} panel(s) (${r.failed.slice(0, 8).join(', ')}${r.failed.length > 8 ? '…' : ''}): ${String((r.error && r.error.message) || r.error).replace(/[.\s]+$/, '')}. Press the AI voiceover button again to retry only those`);
+          if (state.voice && !state.voice.ai) dropVoice();
+          state.voice = { ai: true };
+          state.aiDirty = true;
+          applyTiming();
+          renderPanels(true);
+          markSteps();
+        };
+        await step('Voice', async () => {
+          try {
+            await voiceIt();
+          } catch (e) {
+            // your server / key failed completely: fall back to the free voice so the video still talks
+            if (!one || t.provider === 'local' || (e && e.name === 'AbortError')) throw e;
+            notes.push(`${t.provider === 'custom' ? 'your voice server' : 'the voice service'} failed (${String((e && e.message) || e).replace(/[.\s]+$/, '')}), so the free browser voice was used`);
+            t = free();
+            await voiceIt();
+          }
+        });
       }
       if (kind === 'all' || kind === 'meta' || kind === 'voice+meta') {
         aiProgress(0.95, 'Writing title, description and tags…');
@@ -762,15 +779,15 @@
     });
     const t = ttsSettings();
     const badUrl = t.provider === 'custom' && /xxxx|github\.io|\.py(\?|$)/.test(t.url);
-    const voiceOk = t.provider === 'custom' ? !!t.url && !badUrl : !!t.key;
-    const voiceName = { custom: 'your voice clone server', elevenlabs: 'ElevenLabs', cartesia: 'Cartesia', openai: 'OpenAI' }[t.provider];
+    const voiceOk = t.provider === 'local' ? true : t.provider === 'custom' ? !!t.url && !badUrl : !!t.key;
+    const voiceName = { local: 'free browser voice', custom: 'your voice clone server', elevenlabs: 'ElevenLabs', cartesia: 'Cartesia', openai: 'OpenAI' }[t.provider];
     items.push({
       ok: voiceOk,
-      soft: !badUrl,
-      text: voiceOk ? `Voice: ${voiceName}${t.provider !== 'custom' && t.voice ? ' (voice ' + t.voice.slice(0, 10) + '…)' : ''}` : badUrl ? 'Voice: the server URL is wrong. Paste the https://….trycloudflare.com/tts address your Kaggle notebook printed (Voice step)' : `Voice not set up (${voiceName}): the video gets subtitles instead of a voice (Voice step)`,
+      soft: true,
+      text: voiceOk ? `Voice: ${voiceName}${t.provider !== 'custom' && t.provider !== 'local' && t.voice ? ' (voice ' + t.voice.slice(0, 10) + '…)' : ''}` : badUrl ? 'Voice: the server URL is wrong (paste the https://….trycloudflare.com/tts link your Kaggle notebook printed). Until then the free browser voice is used' : `Voice: ${voiceName} not set up, so the free browser voice is used (Voice step)`,
       step: 3,
     });
-    if (t.provider !== 'custom' && voiceOk && !t.voice) items.push({ ok: false, soft: true, text: 'Tip: clone your voice (Voice step → 🧬 Clone my voice) to use it instead of a stock voice', step: 3 });
+    if (t.provider !== 'custom' && t.provider !== 'local' && voiceOk && !t.voice) items.push({ ok: false, soft: true, text: 'Tip: clone your voice (Voice step → 🧬 Clone my voice) to use it instead of a stock voice', step: 3 });
     const tl = targetSeconds();
     items.push({ ok: true, text: tl ? `Video length: ${fmt(tl)}` : 'Video length: as long as the voice (set one in Voice step → Timing)', step: 3 });
     return items;
@@ -1449,6 +1466,23 @@
       cloneReady();
     }
   });
+  $('localTest').addEventListener('click', async () => {
+    const t = ttsSettings();
+    t.onStatus = (text) => ($('ttsHelp').textContent = text);
+    const hindi = /^hi/.test(t.localVoice);
+    const line = hindi ? 'Namaste dosto! Aaj hum ek zabardast manhwa ki kahani dekhenge.' : 'Hello friends! Today we look at an amazing manhwa story.';
+    $('localTest').disabled = true;
+    $('ttsHelp').textContent = 'Preparing the voice…';
+    try {
+      const url = await MS.testVoice(t, line);
+      new Audio(url).play().catch(() => {});
+      $('ttsHelp').textContent = 'It works! Playing a test line.';
+    } catch (e) {
+      $('ttsHelp').textContent = 'Test failed: ' + e.message;
+    } finally {
+      $('localTest').disabled = false;
+    }
+  });
   $('ttsTest').addEventListener('click', async () => {
     const t = ttsSettings();
     const line = $('aiLang').value === 'english' ? 'Hello! This is my voice, reading a manhwa recap.' : 'Namaste dosto! Ye meri aawaz hai, aaj ki manhwa recap mein aapka swagat hai.';
@@ -1502,7 +1536,7 @@
   });
   ttsHelp();
   // remember settings in this browser only
-  ['compatPreset', 'compatBase', 'compatKey', 'compatModel', 'optBest', 'optComedy', 'autoExport', 'autoRun', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['compatPreset', 'compatBase', 'compatKey', 'compatModel', 'optBest', 'optComedy', 'autoExport', 'autoRun', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'localVoice', 'localSpeed', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
     const el = $(id);
     const isBox = el.type === 'checkbox';
     const v = store.get(id);
