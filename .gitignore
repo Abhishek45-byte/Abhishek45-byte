@@ -3,3 +3,4 @@ __pycache__/
 
 # rendered videos (too big for git)
 *.mp4
+/voice_sample_*.mp3
