@@ -83,6 +83,15 @@ Voice step → **Voice: Free voice in the browser** (the default). It runs on yo
 - It is not your own voice. For that, use your voice clone server or ElevenLabs / Cartesia.
 - One-click falls back to this voice by itself when your voice server or voice key is missing or not working, so the video always has a voice.
 
+## Recap style (the look of big Hindi recap channels)
+
+Style → Background → **Recap style** (now the default):
+- The panel fills the full height, with no shadow or border.
+- The sides show the same panel zoomed in and darkened.
+- Every ~3 seconds the framing punches in to a new zoom, so a panel that stays on screen through a long narration still feels alive.
+
+This matches the layout measured from a popular recap video. For the whole workflow (script style, voice, thumbnail, SEO), see the `manhwa-recap` skill in `.claude/skills/manhwa-recap/`.
+
 ## Trailer at the start
 
 In the Export step, the **Trailer at the start** setting chooses a 20 s, 30 s (default), 45 s or 1 min trailer, or none. The trailer is made of the video's best moments: action, epic, funny and tense panels, each with its own voice line, cut fast with a ⚡ HIGHLIGHTS badge. After a flash, the full video plays from the beginning.

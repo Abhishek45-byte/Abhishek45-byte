@@ -109,6 +109,24 @@
     return { x: cx - w / 2 + ox, y: cy - h / 2 + oy, w, h };
   }
 
+  /**
+   * Recap style: the panel fills the frame height, and every few seconds the
+   * framing "punches in" to a new zoom (a jump cut on the same panel), with a
+   * slow push-in in between. Keeps long narration on one panel from feeling static.
+   */
+  const PUNCH = [[1, 0], [1.14, -0.05], [1.06, 0.04], [1.2, 0.02]]; // [zoom, vertical shift]
+  function recapRect(p, pw, ph, W, H, lt, d, m = 1) {
+    let s = (H * 1.03) / ph;
+    if (pw * s > W * 0.98) s = (W * 0.98) / pw; // a wide panel fits the width instead
+    const seg = Math.max(2.6, Math.min(4, d / Math.max(1, Math.round(d / 3.2))));
+    const k = Math.floor(lt / seg), f = (lt - k * seg) / seg;
+    const [z, dy] = m > 0 ? PUNCH[(k + (p.id || 0)) % PUNCH.length] : [1, 0];
+    const zoom = 1 + (z - 1) * Math.min(1, m) + 0.05 * Math.min(1, m) * sineEase(f);
+    s *= zoom;
+    const w = pw * s, h = ph * s;
+    return { x: W / 2 - w / 2, y: H / 2 - h / 2 + dy * h * Math.min(1, m), w, h };
+  }
+
   function vignette(ctx, W, H, strength, color = '0,0,0') {
     const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.hypot(W, H) * 0.56);
     g.addColorStop(0, `rgba(${color},0)`);
@@ -132,7 +150,13 @@
     ctx.globalAlpha = alpha;
 
     // background
-    if (st.background === 'blur') {
+    if (st.background === 'recap') {
+      // the same panel, zoomed far in and darkened, fills the sides
+      const z = 2.4, bs = Math.max(W / img.width, H / img.height) * z;
+      ctx.drawImage(img, (W - img.width * bs) / 2, (H - img.height * bs) / 2, img.width * bs, img.height * bs);
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.fillRect(0, 0, W, H);
+    } else if (st.background === 'blur') {
       drawCover(ctx, entry.bg, W, H);
       ctx.fillStyle = `rgba(0,0,0,${st.bgDim})`;
       ctx.fillRect(0, 0, W, H);
@@ -141,10 +165,11 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    const r = panelRect(p, img.width, img.height, W, H, lt, p.dur, st.motion != null ? st.motion : 1);
+    const recap = st.background === 'recap';
+    const r = (recap ? recapRect : panelRect)(p, img.width, img.height, W, H, lt, p.dur, st.motion != null ? st.motion : 1);
 
     // drop shadow
-    if (st.shadow) {
+    if (st.shadow && !recap) {
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.6)';
       ctx.shadowBlur = Math.min(W, H) * 0.03;
