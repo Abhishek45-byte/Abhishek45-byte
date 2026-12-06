@@ -12,10 +12,10 @@ import random
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-NAME = "RECAP RAJA"
+NAME = "ABHI GUPTA"
 TAGLINE = "Manhwa explained, desi style"
-MONOGRAM = "RR"
-HANDLE = "@RecapRaja"
+MONOGRAM = "AG"
+HANDLE = "@AbhiGuptaManhwa"
 SCHEDULE = "NEW RECAPS EVERY WEEK"
 
 # Colours

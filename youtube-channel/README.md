@@ -1,4 +1,4 @@
-# Recap Raja: YouTube channel kit
+# Abhi Gupta: YouTube channel kit
 
 A ready-to-use kit for a **manhwa explainer / recap channel** with desi comedy, the kind of video [Manhwa Studio](../manhwa-studio) makes.
 
@@ -20,7 +20,7 @@ To change the name, colours or tagline, edit the top of `make_brand.py` and run 
 
 1. Go to **youtube.com**, sign in with your Google account, click your avatar → **Create a channel**.
    - Want a different name from your personal Google name? Choose **"Use a custom name"** / create a **Brand Account**. That also lets you add managers later.
-2. **Name:** `Recap Raja` · **Handle:** `@RecapRaja` (if taken: `@RecapRajaManhwa`, `@RecapRajaHindi`, `@TheRecapRaja`).
+2. **Name:** `Abhi Gupta` · **Handle:** `@AbhiGuptaManhwa` (if taken: `@AbhiGuptaRecaps`, `@AbhiGuptaHindi`, `@TheAbhiGupta`). If you want a brand name instead of your own, `Recap Raja` (`@RecapRaja`) was the first idea: change `NAME`, `MONOGRAM` and `HANDLE` in `make_brand.py` and run it again.
 3. **Verify your phone:** youtube.com/verify. You need this for custom thumbnails and videos longer than 15 minutes, and recap videos are usually 15–40 minutes.
 4. Open **YouTube Studio → Customisation** and fill in each tab with the text below.
 5. **Settings → Upload defaults:** paste the defaults from section 4, so every upload starts already filled in.
@@ -35,7 +35,7 @@ To change the name, colours or tagline, edit the top of `make_brand.py` and run 
 ```
 Manhwa recaps in Hinglish, with full story, zero boring parts 👑
 
-Welcome to Recap Raja! I turn whole manhwa and webtoon arcs into one easy explainer: weak MC to overpowered, system awakenings, regression, revenge and the murim world. Every chapter is explained in simple language, with desi comedy on top.
+Hi, I'm Abhi Gupta! I turn whole manhwa and webtoon arcs into one easy explainer: weak MC to overpowered, system awakenings, regression, revenge and the murim world. Every chapter is explained in simple language, with desi comedy on top.
 
 📅 New recaps every week
 🔔 Subscribe and turn on notifications so you don't miss the next arc
@@ -49,7 +49,7 @@ Welcome to Recap Raja! I turn whole manhwa and webtoon arcs into one easy explai
 **Keywords** (Settings → Channel → Basic info)
 
 ```
-manhwa recap, manhwa explained, manhwa in hindi, manhwa recap hindi, webtoon recap, manhwa explanation, solo leveling, overpowered mc, system manhwa, regression manhwa, murim, manhua recap, anime recap hindi, recap raja
+manhwa recap, manhwa explained, manhwa in hindi, manhwa recap hindi, webtoon recap, manhwa explanation, solo leveling, overpowered mc, system manhwa, regression manhwa, murim, manhua recap, anime recap hindi, abhi gupta, abhi gupta manhwa
 ```
 
 **Links** (Customisation → Profile → Links): Instagram, Discord, and an email for business.
@@ -69,7 +69,7 @@ Example: `He Was the Weakest Hunter… Now He's a God | Manhwa Recap Ch. 1–50 
 [add timestamps. Manhwa Studio writes these for you]
 
 📖 Read the official manhwa: [official link]
-🔔 Subscribe for weekly recaps: https://www.youtube.com/@RecapRaja
+🔔 Subscribe for weekly recaps: https://www.youtube.com/@AbhiGuptaManhwa
 
 #manhwa #manhwarecap #manhwaexplained
 
