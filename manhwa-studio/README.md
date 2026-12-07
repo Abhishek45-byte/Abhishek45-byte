@@ -104,6 +104,60 @@ Voices speak Hindi best from Hindi letters (देवनागरी). In the Sc
 
 With **Do this by itself before every voiceover** ticked (the default), one-click does this before making the voice. Choose Language = English to switch it off.
 
+## Mirli: free voice and sound effects on your computer
+
+[Mirli](https://github.com/HamSanders/soundbox) (formerly Soundbox) is a free app that runs voice and sound-effect models on your own computer. No account and no key.
+
+**Set it up once:**
+
+1. Install Mirli from its [download page](https://mirli.app/download/) and download a speech model, a sound-effects model and (for Ears) a speech-to-text model on its Models page.
+2. Let this page use it: start Mirli with `MIRLI_ALLOWED_HOSTS=abhishek45-byte.github.io`. On Windows run `setx MIRLI_ALLOWED_HOSTS abhishek45-byte.github.io` once, then open Mirli again. Leave Mirli without an access token, because a web page cannot send one.
+3. Voice step → **🎛 Mirli on this computer** → **Check Mirli**. The address is `http://127.0.0.1:17494` unless you changed it. If Chrome asks to allow access to devices on your local network, press Allow.
+
+**Voice:** choose **Mirli on my computer** and press **⟳ Load my Mirli voices**. To speak in your own voice, clone it in Mirli's Voice Lab first and pick it here.
+
+**Sound effects:** Style step → **💥 Sound effects** → On → **Make sound effects**. Each panel gets a sound from its effects:
+
+| Panel | Sound |
+|---|---|
+| Impact punch | Impact hit |
+| Rage filter or tension shake | Low boom / rumble |
+| Glow / power | Power-up shimmer |
+| Flash, zoom or slide transition, or an action panel | Whoosh |
+| Tense or mystery panel | Tension riser |
+
+Automatic sounds are spaced out so they never pile up. Change any panel's sound in the panel list (heartbeat, game system blip and crowd gasp are also there).
+
+Each kind of sound is made once and kept in this browser, so the next chapter reuses it without Mirli. **New takes** makes them again. In one-click, sound effects are made automatically when they are on.
+
+## 👂 Ears: check every voice line
+
+Voice step → **Ears**. It listens to every panel's voice line and flags lines that are cut off, silent, distorted, too fast, or saying the wrong words. **Remake flagged lines** voices only those again. Lines you recorded yourself are never remade.
+
+- **Quick check (no server):** length against the words, silence, clipping and long gaps.
+- **Mirli:** also turns each line into text with Mirli's speech-to-text and compares it word by word with the script. Hindi letters are matched with Hinglish written in English letters.
+- **Qwen2-Audio on Kaggle:** [Qwen2-Audio-7B-Instruct](https://github.com/QwenLM/Qwen2-Audio) hears each line and judges it. In a Kaggle notebook (GPU T4 ×2, Internet on) run the two lines below, then paste the `…trycloudflare.com/listen` link it prints:
+  ```
+  !wget -q -O ears_server.py https://abhishek45-byte.github.io/Abhishek45-byte/manhwa-studio/tools/ears_server.py
+  %run -i ears_server.py
+  ```
+  The first run downloads the model (about 15 GB). On your own computer you need an NVIDIA GPU: 16 GB, or 8 GB with `EARS_4BIT=1`. `EARS_DEMO=1` tests the connection without a model.
+
+Tick **Check every voice line with Ears** in the One-click card to check every line, remake the bad ones once, and check those again.
+
+## 🎬 Let Claude watch the video and fix it
+
+After export, Claude Code can watch the video with the [watch](https://github.com/bradautomates/claude-video) skill. It sees the frames and hears what is said, then writes a fix list:
+
+1. Export step → **Let Claude watch the video and fix it** → **⬇ Timing sheet**. Save `manhwa-timing.json` next to the exported video.
+2. Install watch in Claude Code once: `/plugin marketplace add bradautomates/claude-video`, then `/plugin install watch@claude-video`.
+3. In Claude Code, open this repository (it has the `manhwa-review` skill) and type `/manhwa-review path/to/manhwa-explainer.mp4 path/to/manhwa-timing.json`. It writes `manhwa-fixes.json`. Each fix can be:
+   - new narration for a line that doesn't match its panel;
+   - removing an empty or repeated panel;
+   - a different camera, filter, transition or sound effect;
+   - a shorter hold.
+4. **Apply fix list**, then **Make voiceover** (only the changed lines are voiced again), then export again.
+
 ## Clone your voice inside the app (ElevenLabs / Cartesia)
 
 You can clone your voice without Kaggle. In the Voice step, choose **ElevenLabs** or **Cartesia**, add that service's API key, and open **🧬 Clone my voice**:

@@ -1,7 +1,9 @@
 /*
  * tts.js — AI voiceover. Each panel's narration is spoken separately, so every
  * panel stays on screen for exactly as long as its line takes.
- * Providers: ElevenLabs (most natural, good Hindi) or OpenAI.
+ * Providers: ElevenLabs (most natural, good Hindi), OpenAI, Cartesia, Mirli
+ * (free, on your own computer), your own voice-clone server, or the free
+ * browser voice.
  */
 (function () {
   const MS = (window.MS = window.MS || {});
@@ -10,6 +12,7 @@
     elevenlabs: 'ElevenLabs',
     openai: 'OpenAI',
     cartesia: 'Cartesia',
+    mirli: 'Mirli on my computer (free)',
     custom: 'My voice clone (my server)',
   };
 
@@ -73,6 +76,63 @@
 
   /** Speak one line with any provider; returns the audio bytes (ArrayBuffer). */
   MS.synth = (cfg, text, prev, next, signal) => synth(cfg, text, prev, next, signal);
+
+  /* ---------------- Mirli (formerly Soundbox), on this computer ---------------- */
+  MS.MIRLI_DEFAULT = 'http://127.0.0.1:17494';
+
+  /** "localhost:17494", "http://127.0.0.1:17494/v1/" → "http://127.0.0.1:17494" */
+  MS.mirliBase = function (url) {
+    let u = String(url || '').trim() || MS.MIRLI_DEFAULT;
+    if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
+    return u.replace(/\/+$/, '').replace(/\/(v1|api)(\/.*)?$/i, '');
+  };
+
+  /** fetch() to Mirli with its header and token, and errors a person can act on. */
+  MS.mirliFetch = async function (cfg, path, init = {}) {
+    const base = MS.mirliBase(cfg.mirliUrl);
+    const headers = { 'X-Soundbox': '1', ...(init.headers || {}) };
+    let res;
+    try {
+      res = await fetch(base + path, { ...init, headers });
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      throw Object.assign(new Error(
+        `Could not reach Mirli at ${base}. Open the Mirli app (or run "soundbox serve"), and start it with MIRLI_ALLOWED_HOSTS=${location.hostname || 'localhost'} so this page may use it. If Chrome asks to allow access to devices on your local network, press Allow.`
+      ), { status: 400 });
+    }
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      let msg = body;
+      try { const j = JSON.parse(body); msg = (j.error && j.error.message) || j.detail || body; } catch (e) { /* not JSON */ }
+      const err = new Error(
+        res.status === 401 ? 'Mirli has an access token set, and a web page cannot send one. Start Mirli without MIRLI_API_TOKEN on your own computer.' :
+        res.status === 403 ? `Mirli refused this page (${String(msg).slice(0, 120)}). Start Mirli with MIRLI_ALLOWED_HOSTS=${location.hostname || 'localhost'}.` :
+        res.status === 404 && /not_installed|no .*model/i.test(msg) ? `Mirli has no model ready for this: ${String(msg).slice(0, 160)}. Download one on Mirli's Models page.` :
+        `Mirli error ${res.status}: ${String(msg).slice(0, 200)}`
+      );
+      err.status = res.status === 429 ? 429 : res.status >= 500 ? res.status : 400;
+      throw err;
+    }
+    return res;
+  };
+
+  /** Saved voices and models' own voices: [{id, name, kind, model}]. */
+  MS.mirliVoices = async function (cfg) {
+    const j = await (await MS.mirliFetch(cfg, '/v1/audio/voices')).json();
+    return j.data || j.voices || [];
+  };
+
+  async function synthMirli(cfg, text, prev, next, signal) {
+    const body = { input: text, response_format: 'wav', voice: cfg.voice || 'default' };
+    if (cfg.instructions) body.instructions = cfg.instructions;
+    const res = await MS.mirliFetch(cfg, '/v1/audio/speech', {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return res.arrayBuffer();
+  }
 
   /** Speak one sample line and return a playable URL (for the Test button). */
   MS.testVoice = async function (cfg, text) {
@@ -149,7 +209,7 @@
 
   async function synth(cfg, text, prev, next, signal) {
     if (cfg.provider === 'local') return MS.synthLocal(cfg, text, signal, cfg.onStatus);
-    const fn = cfg.provider === 'openai' ? synthOpenAI : cfg.provider === 'cartesia' ? synthCartesia : cfg.provider === 'custom' ? synthCustom : synthElevenLabs;
+    const fn = cfg.provider === 'openai' ? synthOpenAI : cfg.provider === 'cartesia' ? synthCartesia : cfg.provider === 'custom' ? synthCustom : cfg.provider === 'mirli' ? synthMirli : synthElevenLabs;
     for (let attempt = 0; ; attempt++) {
       try {
         return await fn(cfg, text, prev, next, signal);
@@ -188,8 +248,11 @@
    * Speak every panel's narration. Stores the clip on p.clip (Int16 mono, 48 kHz).
    * cfg: { provider, key, voice, model, instructions }
    */
+  /** Voices that need no API key. */
+  MS.keylessVoice = (provider) => provider === 'custom' || provider === 'local' || provider === 'mirli';
+
   MS.voiceAllPanels = async function (panels, cfg, onProgress, signal) {
-    if (!cfg.key && cfg.provider !== 'custom' && cfg.provider !== 'local') throw new Error('Add your voice API key first.');
+    if (!cfg.key && !MS.keylessVoice(cfg.provider)) throw new Error('Add your voice API key first.');
     const todo = panels.map((p, i) => i).filter((i) => panels[i].narration && (!panels[i].clip || panels[i].clipText !== panels[i].narration));
     const total = todo.length;
     let done = 0;
@@ -208,7 +271,8 @@
           const ab = await synth({ ...cfg, mood: p.mood }, p.narration, prev, next, signal);
           p.clip = await decodeToMono(ab);
           p.clipText = p.narration;
-          p.clipSource = cfg.provider === 'custom' ? 'clone' : 'ai';
+          p.clipSource = cfg.provider === 'custom' || (cfg.provider === 'mirli' && cfg.voice && cfg.voice !== 'default') ? 'clone' : 'ai';
+          p.voiceIssue = null;
           done++;
         } catch (e) {
           if (e && e.name === 'AbortError') throw e;
@@ -219,8 +283,8 @@
         onProgress && onProgress(done + failed.length, total, `Voicing panel ${i + 1} (${done} done${failed.length ? ', ' + failed.length + ' failed' : ''})…`);
       }
     };
-    if (cfg.provider === 'local') {
-      await MS.prepareLocalVoice(cfg, (text) => onProgress && onProgress(0, total, text));
+    if (cfg.provider === 'local' || cfg.provider === 'mirli') {
+      if (cfg.provider === 'local') await MS.prepareLocalVoice(cfg, (text) => onProgress && onProgress(0, total, text));
       await worker(); // one at a time: it runs on this computer
     } else await Promise.all([worker(), worker(), worker()]);
     if (total && !done && firstErr) throw firstErr;

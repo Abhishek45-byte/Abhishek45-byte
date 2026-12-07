@@ -39,6 +39,7 @@
           <p class="hint-top">Upload a chapter and press the button: the AI reads the panels, keeps only the best parts, writes a funny recap script, speaks it in your (cloned) voice, times the panels and adds subtitles.</p>
           <label class="check"><input type="checkbox" id="optBest" checked /> Only the best parts (drop boring / repeat panels)</label>
           <label class="check"><input type="checkbox" id="optComedy" checked /> Add comedy punchlines</label>
+          <label class="check"><input type="checkbox" id="optEars" /> Check every voice line with Ears and remake bad ones (Voice step)</label>
           <label class="check"><input type="checkbox" id="autoExport" /> Export the video automatically at the end</label>
           <label class="check"><input type="checkbox" id="autoRun" /> Start automatically when I upload a chapter</label>
           <ul class="ready" id="readyList"></ul>
@@ -198,6 +199,7 @@
               <label for="ttsProvider">Voice</label>
               <select id="ttsProvider">
                 <option value="local">Free voice in the browser (no server, no key)</option>
+                <option value="mirli">Mirli on my computer (free, my cloned voice)</option>
                 <option value="custom">My voice clone (my server)</option>
                 <option value="elevenlabs">ElevenLabs</option>
                 <option value="openai">OpenAI</option>
@@ -206,7 +208,8 @@
             </div>
             <div class="field key-voice">
               <label for="ttsVoice">Voice ID / name</label>
-              <input type="text" id="ttsVoice" placeholder="voice id" />
+              <input type="text" id="ttsVoice" placeholder="voice id" list="mirliVoiceList" />
+              <datalist id="mirliVoiceList"></datalist>
             </div>
           </div>
           <div class="local-voice">
@@ -233,6 +236,24 @@
               <button class="btn" id="localTest" type="button">▶ Test the voice</button>
             </div>
           </div>
+          <div class="mirli-voice">
+            <p class="hint-top">Mirli is a free app that runs voice and sound-effect models on your computer. Clone your voice in its <b>Voice Lab</b>, then pick it here.</p>
+            <div class="btn-row">
+              <button class="btn" id="mirliVoices" type="button">⟳ Load my Mirli voices</button>
+              <button class="btn" id="mirliTest" type="button">▶ Test the voice</button>
+            </div>
+          </div>
+          <details class="adv mirli-box" id="mirliBox">
+            <summary>🎛 Mirli on this computer (voice, sound effects, Ears)</summary>
+            <p class="hint-top">Install Mirli from <a href="https://github.com/HamSanders/soundbox" target="_blank" rel="noopener">github.com/HamSanders/soundbox</a>. Start it so this page may use it: set <code>MIRLI_ALLOWED_HOSTS=abhishek45-byte.github.io</code> (Windows: <code>setx MIRLI_ALLOWED_HOSTS abhishek45-byte.github.io</code>, then open Mirli again).</p>
+            <div class="field">
+              <label for="mirliUrl">Mirli address</label>
+              <input type="text" id="mirliUrl" placeholder="http://127.0.0.1:17494" />
+              <small>Leave Mirli without an access token (its default on your own computer): a web page cannot send one.</small>
+            </div>
+            <button class="btn" id="mirliCheck" type="button">Check Mirli</button>
+            <small class="hint" id="mirliMeta"></small>
+          </details>
           <div class="custom-voice">
             <div class="field">
               <label for="ttsUrl">Voice server URL</label>
@@ -260,7 +281,7 @@
               <button class="btn" id="ttsTest" type="button">▶ Test my voice</button>
             </div>
           </div>
-          <div class="field key-voice">
+          <div class="field key-voice key-only">
             <label for="ttsKey">Voice API key</label>
             <input type="password" id="ttsKey" placeholder="API key" autocomplete="off" />
           </div>
@@ -286,6 +307,29 @@
           <p class="meta" id="aiNote">Keys and settings are saved only in this browser.</p>
           <button class="btn primary" id="aiVoice" type="button" disabled>Make voiceover</button>
           <p class="meta" id="voiceMeta"></p>
+        </section>
+
+        <section class="card">
+          <h2><span class="num">👂</span> Ears: check every voice line</h2>
+          <p class="hint-top">Listens to each panel's voice and flags lines that are cut off, mumbled, too fast, silent or saying the wrong words. Then <b>Remake flagged lines</b> voices only those again.</p>
+          <div class="field">
+            <label for="earsMode">Ears</label>
+            <select id="earsMode">
+              <option value="basic">Quick check on this computer (length, silence, clipping)</option>
+              <option value="mirli">Mirli: transcribe each line and compare (needs a speech-to-text model in Mirli)</option>
+              <option value="qwen">Qwen2-Audio on Kaggle (listens and judges each line)</option>
+            </select>
+          </div>
+          <div class="field ears-qwen">
+            <label for="earsUrl">Ears server URL</label>
+            <input type="text" id="earsUrl" placeholder="https://xxxx.trycloudflare.com/listen" />
+            <small>In a Kaggle notebook (GPU T4 ×2, Internet on) run: <code>!wget -q -O ears_server.py https://abhishek45-byte.github.io/Abhishek45-byte/manhwa-studio/tools/ears_server.py</code> then <code>%run -i ears_server.py</code>, and paste the link it prints. <a href="tools/ears_server.py" download="ears_server.py">Download ears_server.py</a></small>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="earsCheck" type="button" disabled>👂 Check every line</button>
+            <button class="btn" id="earsRedo" type="button" disabled>Remake flagged lines</button>
+          </div>
+          <p class="meta" id="earsMeta"></p>
         </section>
 
         <section class="card">
@@ -401,6 +445,27 @@
         </section>
 
         <section class="card">
+          <h2><span class="num">💥</span> Sound effects</h2>
+          <p class="hint-top">Hits on impact panels, whooshes on transitions, rumbles on tense panels, shimmer on power-ups. Made once by <b>Mirli</b> on your computer (set it up in the Voice step), then reused for every chapter. Each panel's sound can be changed in the panel list.</p>
+          <div class="field">
+            <label for="sfxMode">Sound effects</label>
+            <select id="sfxMode">
+              <option value="off">Off</option>
+              <option value="mirli">On, made by Mirli</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="optSfxVol">Sound effects volume <output id="optSfxVolOut"></output></label>
+            <input type="range" id="optSfxVol" min="0" max="100" value="55" />
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="sfxMake" type="button">💥 Make sound effects</button>
+            <button class="btn" id="sfxRedo" type="button">New takes</button>
+          </div>
+          <p class="meta" id="sfxMeta"></p>
+        </section>
+
+        <section class="card">
           <details class="adv plain">
             <summary><h2><span class="num">★</span> Copy the style of a video</h2></summary>
             <p class="hint-top">Your video copies its <b>style</b> (pace, narration tone, effects, music), not its content.</p>
@@ -475,6 +540,19 @@
           </div>
           <p class="meta" id="exportNote"></p>
           <p class="hint-top tip">Watch the preview first (Space plays). Long videos are saved straight to disk; Chrome asks where.</p>
+        </section>
+
+        <section class="card">
+          <details class="adv plain">
+            <summary><h2><span class="num">🎬</span> Let Claude watch the video and fix it</h2></summary>
+            <p class="hint-top">After export, Claude Code watches your video with the <a href="https://github.com/bradautomates/claude-video" target="_blank" rel="noopener">watch</a> skill (frames + what is said), compares it with the timing sheet and writes a fix list. Apply it here, then export again.</p>
+            <ol class="steps-list">
+              <li><button class="btn" id="reviewSheet" type="button" disabled>⬇ Timing sheet</button> Save it next to the video.</li>
+              <li>In Claude Code, in a folder with both files, type: <code>/manhwa-review manhwa-explainer.mp4 manhwa-timing.json</code></li>
+              <li><label class="btn file-btn">Apply fix list<input type="file" id="reviewFixes" accept=".json,application/json" hidden /></label> Pick the <code>manhwa-fixes.json</code> it wrote.</li>
+            </ol>
+            <p class="meta" id="reviewMeta"></p>
+          </details>
         </section>
       </div>
 
@@ -607,7 +685,10 @@
   <script src="js/export.js"></script>
   <script src="js/ai.js"></script>
   <script src="js/tts.js"></script>
-    <script src="js/localvoice.js"></script>
+  <script src="js/localvoice.js"></script>
+  <script src="js/sfx.js"></script>
+  <script src="js/ears.js"></script>
+  <script src="js/review.js"></script>
   <script src="js/captions.js"></script>
     <script src="js/trailer.js"></script>
   <script src="js/music.js"></script>
