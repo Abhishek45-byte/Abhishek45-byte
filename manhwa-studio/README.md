@@ -9,8 +9,9 @@ In the Script step, choose **"AI, free one-click"**, then pick a **Free AI servi
 
 | Service | Endpoint | Model | Setup |
 |---|---|---|---|
-| **FreeLLMAPI** ([github](https://github.com/tashfeenahmed/freellmapi)) | `http://localhost:3001/v1` | `auto` | Run it on your computer and add your free provider keys (a Google / Gemini key is needed for reading panels). Start it with `DASHBOARD_ORIGINS=https://abhishek45-byte.github.io` so the browser may call it. |
+| **FreeLLMAPI** ([github](https://github.com/tashfeenahmed/freellmapi)) | `http://127.0.0.1:31415/v1` (desktop app) or `http://localhost:3001/v1` (npm / Docker); the app finds either | `auto` | Run it on your computer and add your free provider keys (a Google / Gemini key is needed for reading panels). Allow this website: on Windows run `setx DASHBOARD_ORIGINS https://abhishek45-byte.github.io` in Command Prompt, then **quit FreeLLMAPI completely** (tray icon → Quit) and open it again. If it still can't be reached, the Test button says whether FreeLLMAPI is not running or is running but not allowing the site. |
 | **OmniRoute** ([github](https://github.com/cheaper-inference/OmniRoute)) | `http://localhost:20128/v1` | `auto/vision` | `npm install -g omniroute`, then `omniroute`. Connect providers and create an API key in its dashboard. Set `CORS_ALLOWED_ORIGINS=https://abhishek45-byte.github.io` (or add the site in its CORS setting). |
+| **FreeModel** ([freemodel.in](https://freemodel.in)) | `https://freemodel.in/v1` | `claude-haiku-5.5` | Paste your `fm_…` key. Works straight from the browser. Other models that read images: `gpt-6.2-astra`, `grok-4.7`, `deepseek-v4.1-flash-1017`. |
 | **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` | Free key from aistudio.google.com. |
 | **OpenRouter** | `https://openrouter.ai/api/v1` | a `:free` vision model | Free key from openrouter.ai. |
 

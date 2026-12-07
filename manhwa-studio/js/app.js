@@ -1799,6 +1799,12 @@
     compatHelp();
     updateReady();
   });
+  // the free AI was found on another port (e.g. FreeLLMAPI's desktop app at 31415): remember it
+  MS.onCompatBase = (base) => {
+    $('compatBase').value = base;
+    $('compatBase').dispatchEvent(new Event('change'));
+    setStatus('Found your AI server at ' + base);
+  };
   $('compatTest').addEventListener('click', async () => {
     $('compatHelp').textContent = 'Testing…';
     try {
@@ -1841,6 +1847,11 @@
   if (!['free', 'api', 'compat'].includes($('aiMode').value)) $('aiMode').value = 'compat';
   if (store.get('aiMode') == null && $('aiKey').value) $('aiMode').value = 'api';
   if (!$('compatBase').value) { const pr = MS.COMPAT_PRESETS[$('compatPreset').value]; $('compatBase').value = pr.base; $('compatModel').value = pr.model; }
+  // the old FreeLLMAPI default (3001) → the desktop app's port; 3001 is still found automatically
+  if ($('compatPreset').value === 'freellmapi' && /:\/\/localhost:3001\/v1\/?$/.test($('compatBase').value)) {
+    $('compatBase').value = MS.COMPAT_PRESETS.freellmapi.base;
+    store.set('compatBase', $('compatBase').value);
+  }
   compatHelp();
   setMode();
   $('musicDrop').hidden = musicMode() !== 'file';

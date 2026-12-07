@@ -14,8 +14,9 @@
   const BATCH = 8;
 
   MS.COMPAT_PRESETS = {
-    freellmapi: { base: 'http://localhost:3001/v1', model: 'auto', help: 'FreeLLMAPI running on your computer. Key = the unified key from its Keys page. Start it with DASHBOARD_ORIGINS set to this website\'s address (see README).' },
+    freellmapi: { base: 'http://127.0.0.1:31415/v1', model: 'auto', help: 'FreeLLMAPI on your computer: the desktop app is at port 31415, a server started with npm or Docker at 3001 (the app finds either). Key = the unified key from its Keys page. It must allow this website: set DASHBOARD_ORIGINS (see README), then quit FreeLLMAPI fully and open it again.' },
     omniroute: { base: 'http://localhost:20128/v1', model: 'auto/vision', help: 'OmniRoute running on your computer (npm install -g omniroute, then omniroute). Key = an OmniRoute API key from its dashboard. Allow this website in its CORS setting: CORS_ALLOWED_ORIGINS (see README).' },
+    freemodel: { base: 'https://freemodel.in/v1', model: 'claude-haiku-5.5', help: 'FreeModel (freemodel.in): paste your fm_… key. claude-haiku-5.5 reads panels well; gpt-6.2-astra, grok-4.7 and deepseek-v4.1-flash-1017 also read images (glm-5.3-flash does not).' },
     gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', help: 'Free key from aistudio.google.com → Get API key.' },
     openrouter: { base: 'https://openrouter.ai/api/v1', model: '', help: 'Free key from openrouter.ai. Pick a free vision model (its name ends in :free) in the Model box.' },
   };
@@ -28,8 +29,53 @@
     return '';
   }
 
+  /* ---------------- servers on this computer ---------------- */
+  const isLocal = (base) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(base || '');
+  // FreeLLMAPI: desktop app 31415, npm / Docker 3001. OmniRoute: 20128.
+  const LOCAL_PORTS = [31415, 3001, 20128];
+  const portOf = (base) => { try { const u = new URL(base); return +u.port || (u.protocol === 'https:' ? 443 : 80); } catch (e) { return 0; } };
+  const withPort = (base, port) => { const u = new URL(base); u.hostname = '127.0.0.1'; u.port = String(port); return u.toString().replace(/\/+$/, ''); };
+
+  /**
+   * Why a server on this computer cannot be used. Returns
+   *   { kind: 'cors', base }     running, but it does not allow this website
+   *   { kind: 'ok', base }       works at this address (another port than the one set)
+   *   { kind: 'down' }           nothing answers on the usual ports
+   */
+  async function diagnoseLocal(base, signal) {
+    const ports = [portOf(base), ...LOCAL_PORTS.filter((p) => p !== portOf(base))];
+    let cors = null;
+    for (const port of ports) {
+      const b = withPort(base, port);
+      // readable answer (any status, even 401): running and this website is allowed
+      try {
+        await fetch(b + '/models', { signal });
+        return { kind: 'ok', base: b };
+      } catch (e) { if (e.name === 'AbortError') throw e; }
+      // opaque answer: running, but CORS blocks this website
+      try {
+        await fetch(b + '/models', { mode: 'no-cors', signal });
+        if (!cors) cors = { kind: 'cors', base: b };
+      } catch (e) { if (e.name === 'AbortError') throw e; }
+    }
+    return cors || { kind: 'down' };
+  }
+  MS.diagnoseLocalAi = diagnoseLocal;
+
+  function localHelp(d, base) {
+    const site = location.origin;
+    const port = d.base ? portOf(d.base) : 0;
+    const name = port === 20128 ? 'OmniRoute' : 'FreeLLMAPI';
+    if (d.kind === 'cors') {
+      return name === 'OmniRoute'
+        ? `OmniRoute is running at ${d.base}, but it does not allow this website yet. Set CORS_ALLOWED_ORIGINS=${site} (or add the site in its CORS setting), restart it, and press Test again.`
+        : `FreeLLMAPI is running at ${d.base}, but it does not allow this website yet. In Command Prompt run:  setx DASHBOARD_ORIGINS ${site}  — then QUIT FreeLLMAPI completely (tray icon → Quit; closing the window is not enough), open it again, and press Test again.`;
+    }
+    return `Nothing answers at ${base}${[31415, 3001].filter((p) => p !== portOf(base)).map((p) => ' or on port ' + p).join('')}. Open the FreeLLMAPI app (or start its server), keep it running, and press Test again. If Chrome asks to let this site reach devices on your local network, press Allow. No server? Choose "Google Gemini (free key)" instead.`;
+  }
+
   /** One chat completion; images are data: URLs. Returns the reply text. */
-  MS.compatChat = async function (cfg, prompt, images, signal) {
+  MS.compatChat = async function (cfg, prompt, images, signal, retried) {
     if (!cfg.base) throw new Error('Add the AI endpoint URL first (Script step).');
     const content = [{ type: 'text', text: prompt }];
     for (const url of images || []) content.push({ type: 'image_url', image_url: { url } });
@@ -50,11 +96,15 @@
       });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
-      throw new Error(
-        /localhost|127\.0\.0\.1/.test(cfg.base)
-          ? `Could not reach ${cfg.base}. Is the server running, and does it allow this website? FreeLLMAPI: start it with DASHBOARD_ORIGINS=${location.origin}. OmniRoute: CORS_ALLOWED_ORIGINS=${location.origin}.`
-          : `Could not reach ${cfg.base} (network or the service does not allow browser requests).`
-      );
+      if (!isLocal(cfg.base)) throw new Error(`Could not reach ${cfg.base} (network or the service does not allow browser requests).`);
+      const d = await diagnoseLocal(cfg.base, signal);
+      if (d.kind === 'ok' && !retried && d.base.replace(/\/+$/, '') !== cfg.base.replace(/\/+$/, '')) {
+        // found it on the other port: use that from now on
+        cfg.base = d.base;
+        if (MS.onCompatBase) MS.onCompatBase(d.base);
+        return MS.compatChat(cfg, prompt, images, signal, true);
+      }
+      throw new Error(localHelp(d, cfg.base));
     }
     const body = await res.text();
     if (!res.ok) {
