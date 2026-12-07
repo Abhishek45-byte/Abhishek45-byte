@@ -68,7 +68,12 @@ Ask the user which voice to use, and play them samples first.
 
 Avoid Chatterbox for Hindi: the user said it sounded like a lisp ("totla").
 
-**Cloning needs consent.** The reference clip must be the user's own voice, or one they have the rights to.
+****Saved voices:** look in `~/.cache/manhwa-recap/voices/` first. `<name>.wav` is the clip and `<name>.txt` holds its exact words.
+- The user's chosen narrator is `powerful_voice` (deep Hindi storyteller, 10.5 s).
+- If the folder is gone (new container), ask the user to upload the clip again.
+- Never commit voice clips.
+
+Cloning needs consent.** The reference clip must be the user's own voice, or one they have the rights to.
 
 - Ask for a clean 6–12 s clip and the exact words spoken in it.
 - If they don't know the words, transcribe them with Whisper and correct the transcript by hand.
