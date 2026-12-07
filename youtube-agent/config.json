@@ -1,8 +1,8 @@
 {
   "channel_name": "Manga Colors",
-  "language": "english",
-  "voice": "",
-  "voice_rate": "+4%",
+  "language": "hindi",
+  "voice": "hi-IN-MadhurNeural",
+  "voice_rate": "+0%",
   "format": "review",
   "top_n": 5,
   "required_tags": [

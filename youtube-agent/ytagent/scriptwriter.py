@@ -15,7 +15,16 @@ LANG_RULES = {
     "hinglish": ("Write in Hinglish (Hindi + English mixed, the way young Indians talk), "
                  "in Latin letters only. Example: 'Bhai, honestly ye manhwa mujhe pehle boring laga, "
                  "but chapter 5 ke baad? Next level.'"),
-    "hindi": "Write in simple spoken Hindi in Devanagari script, with common English words where people use them.",
+    "hindi": ("Write the narration (segments, short_script, comment, description_intro) in everyday spoken Hindi, "
+              "in Devanagari script, the way a Hindi YouTuber talks to friends: 'yaar', 'bhai', 'sach bataun?', "
+              "and common English words people actually use (story, character, art, level, twist) written in Devanagari "
+              "(स्टोरी, कैरेक्टर, आर्ट). No heavy shuddh Hindi words. Write the manga and character names in Devanagari "
+              "the way they are pronounced, so the Hindi voice says them right (Solo Leveling -> सोलो लेवलिंग). "
+              "Write numbers as words (आठ पॉइंट नौ). Use । or . to end sentences and commas for small pauses. "
+              "For search, video_title and short_title mix Hindi and English: the manga's English name in English "
+              "letters plus a Hindi hook, e.g. 'Solo Leveling Review: ये मैनहवा क्यों पढ़ना चाहिए?'. "
+              "tags: half in English, half in Hindi/Hinglish (e.g. 'manhwa review in hindi', 'manhwa hindi explanation'). "
+              "heading and thumbnail_text in short Hindi."),
 }
 
 STYLE = """How the narration must sound (it is read aloud by a voice, so write for the ear):
@@ -120,8 +129,41 @@ def humanize(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
+def template_script_hindi(mangas, visuals):
+    m = mangas[0]
+    g = ", ".join(m["genres"][:3])
+    segs = [
+        {"heading": "क्यों पढ़ें", "visual": "0:banner" if "0:banner" in visuals else "0:cover",
+         "text": f"यार, अगर आपको ऐसा {m['kind']} चाहिए जो पढ़ने में भी ज़बरदस्त हो और दिखने में भी पूरा रंगीन, "
+                 f"तो ये वीडियो आखिर तक देखना। {m['title']} की रेटिंग है {m['score']} आउट ऑफ़ टेन, और इसकी वजह है।"},
+        {"heading": "कहानी", "visual": "0:cover", "text": "कहानी कुछ ऐसी है। " + m["synopsis"][:900]},
+    ]
+    for i, c in enumerate(m["characters"][:2]):
+        segs.append({"heading": c["name"], "visual": f"0:char{i}",
+                     "text": f"अब बात करते हैं {c['name']} की। " + (c["about"] or "इस कैरेक्टर पर नज़र रखना।")})
+    segs.append({"heading": "पढ़ें या नहीं", "visual": "0:cover",
+                 "text": f"ये {g} है, पूरा कलर में। अगर आपने पढ़ा है तो कमेंट में बताओ कैसा लगा, "
+                         "और ऐसे ही रंगीन मैनहवा के लिए चैनल को सब्सक्राइब कर लो।"})
+    return {
+        "video_title": f"{m['title']} Review in Hindi: {m['score']}/10 वाला कलर {m['kind']}"[:95], "segments": segs,
+        "description_intro": f"{m['title']} अभी के सबसे अच्छे रेटिंग वाले फुल कलर {m['kind']} में से एक है। पूरी बात वीडियो में।",
+        "tags": [m["title"].lower(), f"{m['title'].lower()} hindi", f"{m['kind']} review in hindi",
+                 f"{m['kind']} explained in hindi", "manhwa hindi", "full color manga", "webtoon hindi"]
+                + [x.lower() for x in m["genres"]],
+        "hashtags": ["manhwa", "mangahindi", "webtoon"],
+        "thumbnail_text": f"{m['score']}/10 ज़रूर पढ़ो",
+        "comment": f"क्या आपने {m['title']} पढ़ा है? कैसा लगा?",
+        "short_title": f"{m['title']} 45 सेकंड में",
+        "short_script": f"रुको! अगर आपको अच्छी कहानियाँ पसंद हैं तो {m['title']} आपके लिए है। "
+                        f"ये फुल कलर {m['kind']} है, रेटिंग {m['score']} आउट ऑफ़ टेन। " + m["synopsis"][:400]
+                        + " पूरा रिव्यू चैनल पर है।",
+    }
+
+
 def template_script(cfg, mangas, visuals):
     """No-AI fallback: plain but correct. Set LLM_API_KEY for the real thing."""
+    if cfg["language"] == "hindi" and len(mangas) == 1:
+        return template_script_hindi(mangas, visuals)
     segs = []
     if len(mangas) == 1:
         m = mangas[0]

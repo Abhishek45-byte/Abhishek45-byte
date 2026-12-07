@@ -21,6 +21,18 @@ youtube-agent/
   state/history.json    what was made and how it did
 ```
 
+## Hindi voice (the default)
+
+Videos are made in **Hindi**: the script is written in everyday spoken Hindi (Devanagari, with the English words people really use, like स्टोरी and कैरेक्टर). It is read by Microsoft's free neural Hindi voice `hi-IN-MadhurNeural`, with Hindi subtitles, a Hindi thumbnail and a Hindi description. Titles and tags mix Hindi and English (for example, "Solo Leveling Review: ये मैनहवा क्यों पढ़ना चाहिए?"), because people search both ways.
+
+Want a female voice? Set `"voice": "hi-IN-SwaraNeural"` in `config.json`. Hear a voice first:
+
+```bash
+edge-tts --voice hi-IN-MadhurNeural --text "नमस्ते दोस्तों, आज का मैनहवा कमाल का है" --write-media test.mp3
+```
+
+On Windows and Mac, Hindi subtitles need a Hindi font. Windows has Nirmala UI built in. On Linux, run `sudo apt install fonts-noto-core`.
+
 ## Setup (once, about 20 minutes)
 
 ### 1. Install
@@ -97,8 +109,9 @@ Uploads are **private** until you change that. Once you've checked a few, add a 
 | Setting | Default | |
 |---|---|---|
 | `channel_name` | Manga Colors | said in the script, shown on screen |
-| `language` | english | `english`, `hinglish` or `hindi` (picks a matching voice) |
-| `voice` | auto | any edge-tts voice, e.g. `en-US-BrianMultilingualNeural`, `hi-IN-SwaraNeural` (`edge-tts --list-voices`) |
+| `language` | hindi | `hindi`, `hinglish` or `english` (picks a matching voice) |
+| `voice` | hi-IN-MadhurNeural | Hindi male voice. Female: `hi-IN-SwaraNeural`. English: `en-US-AndrewMultilingualNeural`. All voices: `edge-tts --list-voices` |
+| `voice_rate` | +0% | speaking speed, e.g. `+8%` faster, `-5%` slower |
 | `format` | review | `review` = one manga, `top` = a top-`top_n` countdown |
 | `min_anilist_score` / `min_mal_score` | 81 / 8.0 | "above 8" |
 | `required_tags` | Full Color | AniList tags. `[]` = any manga |

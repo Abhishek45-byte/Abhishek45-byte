@@ -52,7 +52,10 @@ def ff(args, cwd):
 
 # ---------- images ----------
 
-def download_visuals(mangas, img_dir, log=print):
+ROLE = {"hindi": {"MAIN": "मुख्य किरदार", "SUPPORTING": "सहायक किरदार", "BACKGROUND": "किरदार"}}
+
+
+def download_visuals(mangas, img_dir, log=print, language="english"):
     """Returns {visual_id: {"path", "kind", "label", "sub"}}."""
     img_dir.mkdir(parents=True, exist_ok=True)
     visuals = {}
@@ -79,7 +82,8 @@ def download_visuals(mangas, img_dir, log=print):
             if c.get("image") and "default" not in c["image"]:
                 try:
                     visuals[f"{i}:char{j}"] = {"path": get(c["image"], f"{i}_char{j}.jpg"), "kind": "char",
-                                               "label": c["name"], "sub": c["role"].title() + " character"}
+                                               "label": c["name"],
+                                               "sub": ROLE.get(language, {}).get(c["role"], c["role"].title() + " character")}
                 except Exception as e:  # noqa: BLE001
                     log(f"  character image skipped: {e}")
     return visuals

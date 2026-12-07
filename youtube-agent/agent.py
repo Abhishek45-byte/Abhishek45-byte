@@ -35,34 +35,58 @@ def stamp(t):
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
+TEXT = {
+    "english": {
+        "short": "{title}: {score}/10, full colour {kind}. Full review on the channel.",
+        "chapters": "Chapters", "rating": "Rating", "genres": "Genres", "by": "By", "status": "Status",
+        "chapters_n": "{n} chapters", "more": "More info",
+        "cta": "New full colour manga, manhwa and webtoon reviews every week on {channel}. "
+               "Subscribe so you don't miss the next one, and tell me in the comments what I should cover next.",
+        "credit": "Artwork belongs to its creators and publishers, shown here for review and commentary. "
+                  "Please support the official release.",
+        "full": "Full video",
+    },
+    "hindi": {
+        "short": "{title}: {score}/10, फुल कलर {kind}। पूरा रिव्यू चैनल पर।",
+        "chapters": "Chapters", "rating": "रेटिंग", "genres": "जॉनर", "by": "लेखक / आर्टिस्ट", "status": "स्टेटस",
+        "chapters_n": "{n} चैप्टर", "more": "ज़्यादा जानकारी",
+        "cta": "{channel} पर हर हफ़्ते नए फुल कलर मंगा, मैनहवा और वेबटून के रिव्यू, हिंदी में। "
+               "चैनल को सब्सक्राइब करो और कमेंट में बताओ अगला वीडियो किस पर बनाऊँ।",
+        "credit": "आर्टवर्क उसके क्रिएटर्स और पब्लिशर्स का है, यहाँ सिर्फ़ रिव्यू और कमेंट्री के लिए दिखाया गया है। "
+                  "ऑफ़िशियल रिलीज़ पढ़कर सपोर्ट करें।",
+        "full": "पूरा वीडियो",
+    },
+}
+
+
 def description(script, mangas, chapters, cfg, short=False):
+    tx = TEXT["hindi"] if cfg["language"] in ("hindi", "hinglish") else TEXT["english"]
     tags = ["#" + re.sub(r"\W", "", h) for h in script.get("hashtags", [])][:3]
     parts = []
     if short:
         m = mangas[-1]
-        parts += [f"{m['title']}: {m['score']}/10, full colour {m['kind']}. Full review on the channel.",
+        parts += [tx["short"].format(title=m["title"], score=m["score"], kind=m["kind"]),
                   " ".join(tags + ["#Shorts"])]
         return "\n\n".join(parts)
     parts.append(script["description_intro"].strip())
     gaps = [b[0] - a[0] for a, b in zip(chapters, chapters[1:])]
     if len(chapters) >= 3 and min(gaps) >= 10:  # YouTube's rules for clickable chapters
-        parts.append("Chapters\n" + "\n".join(f"{stamp(t)} {h}" for t, h in chapters))
+        parts.append(tx["chapters"] + "\n" + "\n".join(f"{stamp(t)} {h}" for t, h in chapters))
     info = []
     for m in mangas:
-        bits = [f"{m['title']} ({m['kind']}, {m['year'] or '?'})", f"Rating: {m['score']}/10 on AniList"
-                + (f", {m['mal_score']}/10 on MyAnimeList" if m.get("mal_score") else "")]
+        bits = [f"{m['title']} ({m['kind']}, {m['year'] or '?'})", f"{tx['rating']}: {m['score']}/10 AniList"
+                + (f", {m['mal_score']}/10 MyAnimeList" if m.get("mal_score") else "")]
         if m["genres"]:
-            bits.append("Genres: " + ", ".join(m["genres"]))
+            bits.append(f"{tx['genres']}: " + ", ".join(m["genres"]))
         if m["creators"]:
-            bits.append("By: " + ", ".join(m["creators"]))
-        bits.append(f"Status: {m['status']}" + (f", {m['chapters']} chapters" if m.get("chapters") else ""))
-        bits.append(f"More info: {m['url']}")
+            bits.append(f"{tx['by']}: " + ", ".join(m["creators"]))
+        bits.append(f"{tx['status']}: {m['status']}"
+                    + (", " + tx["chapters_n"].format(n=m["chapters"]) if m.get("chapters") else ""))
+        bits.append(f"{tx['more']}: {m['url']}")
         info.append("\n".join(bits))
     parts.append("\n\n".join(info))
-    parts.append(f"New full colour manga, manhwa and webtoon reviews every week on {cfg['channel_name']}. "
-                 "Subscribe so you don't miss the next one, and tell me in the comments what I should cover next.")
-    parts.append("Artwork belongs to its creators and publishers, shown here for review and commentary. "
-                 "Please support the official release.")
+    parts.append(tx["cta"].format(channel=cfg["channel_name"]))
+    parts.append(tx["credit"])
     parts.append(" ".join(tags))
     return "\n\n".join(parts)
 
@@ -74,7 +98,7 @@ def make(cfg, args, mangas, out):
     if args.demo:
         visuals = demo_visuals(mangas, out / "img")
     else:
-        visuals = video.download_visuals(mangas, out / "img", log)
+        visuals = video.download_visuals(mangas, out / "img", log, cfg["language"])
     log(f"Script ({cfg['llm_model']}, {cfg['language']})")
     script = scriptwriter.write(cfg, mangas, list(visuals), log)
     if args.pages:
@@ -137,7 +161,7 @@ def cmd_run(cfg, args):
             youtube.comment(yt, vid, meta["comment"], log)
         if short:
             sid, _ = youtube.upload(yt, short, (meta["short_title"] or meta["title"])[:90] + " #Shorts",
-                                    meta["short_description"] + f"\n\nFull video: https://youtu.be/{vid}",
+                                    meta["short_description"] + f"\n\n{TEXT['hindi' if cfg['language'] != 'english' else 'english']['full']}: https://youtu.be/{vid}",
                                     meta["tags"][:10], cfg, privacy, None, log)
             entry["short_id"] = sid
     if not args.demo:
