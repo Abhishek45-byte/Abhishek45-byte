@@ -28,7 +28,7 @@ Then upload a chapter and press **⚡ Make my video**:
 
 - The AI reads every panel and keeps **only the best parts**. It drops empty, scenery, repeated and sound-effect-only panels (usually 15–40%). If it tries to drop more than 60%, all panels are kept.
 - It writes a recap script with **comedy punchlines**: desi one-liners and playful roasts, but not over serious moments.
-- The script is spoken in your voice. Panel timing, subtitles and music are set automatically.
+- The script is spoken in your voice and the panel timing is set automatically. Subtitles and background music are off by default; turn them on in the Style step if you want them.
 - If you ticked it, the video is exported.
 
 The card shows a ✓/✗ checklist of what is set up. Both options ("only the best parts" and "comedy") can be switched off.
@@ -46,7 +46,7 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 
 **Video length:** in the Voice step under Timing, type a target such as `23:40`. Each panel then holds a little longer after its line, with more time on busy or tall panels, so the video ends at exactly that length. The voice is not slowed down. Without a voice, the panel times are scaled to fit. An uploaded voiceover keeps its own length.
 
-**Subtitles:** the narration is shown at the bottom in short chunks, timed to the voice. There are three styles (yellow, white, or white on a dark box) and three sizes.
+**Subtitles** (off by default, Style step): the narration is shown at the bottom in short chunks, timed to the voice. There are three styles (yellow, white, or white on a dark box) and three sizes.
 
 **Your work is saved in this browser:** the panel layout, script, effects and YouTube text are saved per chapter. Load the same chapter images again (even after closing the tab) and they come back. **Start fresh** clears them. Voice clips are not saved, because they are too big.
 
@@ -70,7 +70,7 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 
    Every choice can be changed per panel from the dropdowns. "Re-apply auto effects" resets them.
 4. **Upload the voiceover and it syncs automatically.** The app finds the pauses between your sentences and moves to the next panel *on a pause*, giving each panel time in proportion to its "time weight" (busy and tall panels get more). You can fine-tune any panel change by dragging its line on the timeline (it snaps to pauses).
-5. **Optional background music** loops under the narration and gets quieter while you speak.
+5. **Optional background music** (off by default; Style step → Music) loops under the narration and gets quieter while you speak.
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
 
@@ -82,6 +82,27 @@ Voice step → **Voice: Free voice in the browser** (the default). It runs on yo
 - Hinglish written in English letters ("Lekin ek raat sab badal gaya") is turned into Hindi letters first, so it is read in Hindi.
 - It is not your own voice. For that, use your voice clone server or ElevenLabs / Cartesia.
 - One-click falls back to this voice by itself when your voice server or voice key is missing or not working, so the video always has a voice.
+
+## Recap style (the look of big Hindi recap channels)
+
+Style → Background → **Recap style** (now the default):
+- The panel fills the full height, with no shadow or border.
+- The sides show the same panel zoomed in and darkened.
+- Every ~3 seconds the framing punches in to a new zoom, so a panel that stays on screen through a long narration still feels alive.
+
+This matches the layout measured from a popular recap video. For the whole workflow (script style, voice, thumbnail, SEO), see the `manhwa-recap` skill in `.claude/skills/manhwa-recap/`.
+
+## Trailer at the start
+
+In the Export step, the **Trailer at the start** setting chooses a 20 s, 30 s (default), 45 s or 1 min trailer, or none. The trailer is made of the video's best moments: action, epic, funny and tense panels, each with its own voice line, cut fast with a ⚡ HIGHLIGHTS badge. After a flash, the full video plays from the beginning.
+
+It is only added when you export, so editing is not affected. The YouTube chapters start with "Trailer" at 0:00 and shift the other chapters by the trailer's length.
+
+## Hindi script for the voice
+
+Voices speak Hindi best from Hindi letters (देवनागरी). In the Script step, **🔤 Convert the script to Hindi** rewrites every line into spoken Hindi in Devanagari, whether it is English or Hinglish. It uses your AI (free or Claude). Without AI it only converts Hinglish letters.
+
+With **Do this by itself before every voiceover** ticked (the default), one-click does this before making the voice. Choose Language = English to switch it off.
 
 ## Mirli: free voice and sound effects on your computer
 
@@ -288,6 +309,7 @@ js/free.js          free mode: panel sheets, chat prompts, reply import, templat
 js/recorder.js      teleprompter voice recorder (per-panel clips)
 js/reference.js     style from a reference video (Gemini prompt, or measuring a video file)
 js/compat.js        free AI via any OpenAI-compatible endpoint (FreeLLMAPI, OmniRoute, Gemini, OpenRouter)
+js/trailer.js       trailer of the best moments in front of the exported video
 js/captions.js      subtitles: narration cut into short timed chunks
 js/music.js         mood sections + synthesised background music
 js/youtube.js       Google sign-in, resumable upload, thumbnail

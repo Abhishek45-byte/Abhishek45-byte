@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Voice Studio</title>
+  <meta name="description" content="Voice tools in your browser: script to voiceover, free Hindi voice, voice clone, record and clean audio." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237c4dff'/%3E%3Crect x='24' y='12' width='16' height='26' rx='8' fill='white'/%3E%3Cpath d='M18 32a14 14 0 0 0 28 0M32 46v8' stroke='white' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🎙</span>
+      <div>
+        <h1>Voice Studio</h1>
+        <p>Script → voiceover, free Hindi voice, voice clone, record &amp; clean</p>
+      </div>
+    </div>
+    <span id="status" class="status" role="status">Ready</span>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist">
+    <button role="tab" data-tab="tts" class="on">📝 Script → Voice</button>
+    <button role="tab" data-tab="clone">🧬 Clone my voice</button>
+    <button role="tab" data-tab="record">🎚 Record &amp; clean</button>
+    <button role="tab" data-tab="hindi">अ Hinglish → Hindi</button>
+    <button role="tab" data-tab="server">🛰 Kaggle server</button>
+  </nav>
+
+  <main>
+    <!-- ======================= voice settings (shared) ======================= -->
+    <section class="card" id="voiceCard">
+      <h2>Voice</h2>
+      <div class="grid">
+        <div class="field">
+          <label for="provider">Voice</label>
+          <select id="provider">
+            <option value="local">Free voice in the browser (no server, no key)</option>
+            <option value="custom">My voice clone (my Kaggle server)</option>
+            <option value="elevenlabs">ElevenLabs</option>
+            <option value="cartesia">Cartesia</option>
+            <option value="openai">OpenAI</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="lang">Language</label>
+          <select id="lang">
+            <option value="hindi">Hindi / Hinglish</option>
+            <option value="english">English</option>
+          </select>
+        </div>
+        <div class="field p-local">
+          <label for="localVoice">Free voice</label>
+          <select id="localVoice">
+            <option value="hi_IN-pratham-medium">Hindi, male (Pratham)</option>
+            <option value="hi_IN-priyamvada-medium">Hindi, female (Priyamvada)</option>
+            <option value="en_US-ryan-medium">English, male (Ryan)</option>
+          </select>
+        </div>
+        <div class="field p-local">
+          <label for="localSpeed">Speed</label>
+          <select id="localSpeed">
+            <option value="0.9">Slow</option>
+            <option value="1" selected>Normal</option>
+            <option value="1.1">A bit fast</option>
+            <option value="1.25">Fast</option>
+          </select>
+        </div>
+        <div class="field p-custom wide">
+          <label for="url">Voice server URL</label>
+          <input id="url" type="url" placeholder="https://….trycloudflare.com/tts" />
+        </div>
+        <div class="field p-custom">
+          <label for="energy">Delivery</label>
+          <select id="energy">
+            <option value="calm">Calm</option>
+            <option value="normal">Normal</option>
+            <option value="energetic" selected>Energetic YouTuber</option>
+            <option value="dramatic">Very dramatic</option>
+          </select>
+        </div>
+        <div class="field p-key">
+          <label for="key">API key</label>
+          <input id="key" type="password" autocomplete="off" placeholder="API key (stays in this browser)" />
+        </div>
+        <div class="field p-key">
+          <label for="voiceId">Voice ID</label>
+          <input id="voiceId" type="text" placeholder="voice id (empty = default)" />
+        </div>
+      </div>
+      <p class="hint" id="providerHelp"></p>
+      <div class="row">
+        <button class="btn" id="testVoice" type="button">▶ Test the voice</button>
+        <span class="hint" id="testMsg"></span>
+      </div>
+    </section>
+
+    <!-- ======================= Script → voice ======================= -->
+    <section class="tab on" data-tab="tts">
+      <div class="card">
+        <h2>Script → voiceover</h2>
+        <div class="field">
+          <label for="script">Your script</label>
+          <textarea id="script" rows="9" placeholder="Shuruaat mein hero ek normal ladka tha.&#10;Lekin ek raat sab badal gaya!&#10;…"></textarea>
+        </div>
+        <div class="row">
+          <label class="btn file">Upload .txt<input type="file" id="scriptFile" accept=".txt,.md,text/plain" hidden /></label>
+          <span class="hint" id="scriptMeta">0 lines</span>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label for="split">Split into</label>
+            <select id="split">
+              <option value="lines">One clip per line</option>
+              <option value="sentences">One clip per sentence</option>
+              <option value="paras">One clip per paragraph</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="gap">Pause between clips</label>
+            <select id="gap">
+              <option value="0.25">Short (0.25 s)</option>
+              <option value="0.45" selected>Normal (0.45 s)</option>
+              <option value="0.7">Long (0.7 s)</option>
+              <option value="1.2">Very long (1.2 s)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="target">Target length (optional)</label>
+            <input id="target" type="text" placeholder="e.g. 23:40" />
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="make" type="button">🎙 Make voiceover</button>
+          <button class="btn" id="stop" type="button" hidden>■ Stop</button>
+          <button class="btn" id="download" type="button" disabled>⬇ Download WAV</button>
+          <button class="btn" id="downloadSrt" type="button" disabled>⬇ Subtitles (.srt)</button>
+        </div>
+        <div class="progress" id="prog" hidden><div id="progBar"></div></div>
+        <p class="hint" id="makeMsg"></p>
+        <audio id="full" controls hidden></audio>
+      </div>
+      <div class="card" id="clipsCard" hidden>
+        <h2>Clips <small id="clipsMeta"></small></h2>
+        <p class="hint">Change a line and press ↻ to make only that clip again. The full voiceover updates by itself.</p>
+        <ol class="clips" id="clips"></ol>
+      </div>
+    </section>
+
+    <!-- ======================= clone ======================= -->
+    <section class="tab" data-tab="clone">
+      <div class="card">
+        <h2>Clone my voice</h2>
+        <p class="hint">Uses ElevenLabs or Cartesia (choose it in <b>Voice</b> above and add your API key). Record 20–60 seconds of your natural voice, or upload a clean recording. The new voice ID is filled in above, and every tool here then speaks in your voice.</p>
+        <div class="read" id="readText">Read this aloud, naturally: “Namaste dosto! Aaj hum ek aisi kahani dekhenge jisme ek normal ladka achanak bahut powerful ban jaata hai. Shuruaat mein sab usse kamzor samajhte the, lekin ek raat sab kuch badal gaya. Ek ajeeb system uske saamne aaya aur usne kaha, ab tumhari asli kahani shuru hoti hai. Toh chaliye, bina time waste kiye, shuru karte hain!”</div>
+        <div class="row">
+          <button class="btn" id="cloneRec" type="button">● Record sample</button>
+          <label class="btn file">Upload sample<input type="file" id="cloneFile" accept="audio/*,video/*" hidden /></label>
+          <span class="hint" id="cloneTimer"></span>
+        </div>
+        <audio id="clonePreview" controls hidden></audio>
+        <div class="grid">
+          <div class="field">
+            <label for="cloneName">Voice name</label>
+            <input id="cloneName" type="text" value="My voice" maxlength="40" />
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="cloneOk" /> This is my own voice (or I have permission to clone it)</label>
+        <div class="row">
+          <button class="btn primary" id="cloneGo" type="button" disabled>🧬 Clone my voice</button>
+          <span class="hint" id="cloneMsg"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= record & clean ======================= -->
+    <section class="tab" data-tab="record">
+      <div class="card">
+        <h2>Record or upload</h2>
+        <div class="row">
+          <button class="btn" id="rec" type="button">● Record</button>
+          <label class="btn file">Upload audio / video<input type="file" id="recFile" accept="audio/*,video/*" hidden /></label>
+          <span class="hint" id="recTimer"></span>
+        </div>
+        <audio id="recPreview" controls hidden></audio>
+      </div>
+      <div class="card">
+        <h2>Clean it</h2>
+        <div class="grid">
+          <label class="check"><input type="checkbox" id="cNoise" checked /> Reduce background hiss / hum</label>
+          <label class="check"><input type="checkbox" id="cLoud" checked /> Even, loud volume</label>
+          <label class="check"><input type="checkbox" id="cTrim" checked /> Cut silence at start and end</label>
+          <div class="field">
+            <label for="cPause">Long pauses</label>
+            <select id="cPause">
+              <option value="0">Keep as they are</option>
+              <option value="1.2">Shorten to 1.2 s</option>
+              <option value="0.7" selected>Shorten to 0.7 s</option>
+              <option value="0.4">Shorten to 0.4 s (fast YouTube pace)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cSpeed">Speed</label>
+            <select id="cSpeed">
+              <option value="0.9">0.9×</option>
+              <option value="1" selected>1× (same)</option>
+              <option value="1.1">1.1×</option>
+              <option value="1.2">1.2×</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="clean" type="button" disabled>✨ Clean audio</button>
+          <button class="btn" id="cleanDl" type="button" disabled>⬇ Download WAV</button>
+          <button class="btn" id="cleanToClone" type="button" disabled>Use as clone sample</button>
+        </div>
+        <p class="hint" id="cleanMsg"></p>
+        <audio id="cleanPreview" controls hidden></audio>
+      </div>
+    </section>
+
+    <!-- ======================= Hinglish → Hindi ======================= -->
+    <section class="tab" data-tab="hindi">
+      <div class="card">
+        <h2>Hinglish → Hindi letters</h2>
+        <p class="hint">Hindi written in English letters is converted to देवनागरी. Voices read it with a proper Hindi accent. The free voice does this by itself; use it here to check or fix words.</p>
+        <div class="two">
+          <div class="field">
+            <label for="hgIn">Hinglish</label>
+            <textarea id="hgIn" rows="8" placeholder="Lekin ek raat sab badal gaya!"></textarea>
+          </div>
+          <div class="field">
+            <label for="hgOut">Hindi</label>
+            <textarea id="hgOut" rows="8" readonly></textarea>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn" id="hgCopy" type="button">Copy Hindi</button>
+          <button class="btn" id="hgToScript" type="button">Use as script</button>
+          <button class="btn" id="hgSpeak" type="button">▶ Speak it</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= Kaggle server ======================= -->
+    <section class="tab" data-tab="server">
+      <div class="card">
+        <h2>Your voice clone on Kaggle</h2>
+        <ol class="steps">
+          <li>Open your Kaggle notebook where your voice clone works. Turn <b>Internet: On</b> (right panel).</li>
+          <li>Add a cell and run:
+            <pre><code>!wget -q -O voice_server.py https://abhishek45-byte.github.io/Abhishek45-byte/manhwa-studio/tools/voice_server.py
+%run -i voice_server.py</code></pre>
+          </li>
+          <li>It prints a link like <code>https://abcd-efgh.trycloudflare.com/tts</code>. Paste it in <b>Voice server URL</b> above (Voice = "My voice clone").</li>
+          <li>Keep the notebook running while you make voiceovers. The link changes every time you run the cell.</li>
+        </ol>
+        <div class="row">
+          <button class="btn primary" id="srvTest" type="button">Check my server</button>
+          <span class="hint" id="srvMsg"></span>
+        </div>
+        <details class="adv">
+          <summary>Request format (advanced)</summary>
+          <div class="field">
+            <label for="body">JSON body sent for each line</label>
+            <textarea id="body" rows="3">{"text": "{text}", "language": "{lang}"}</textarea>
+            <small class="hint">{text} = the line, {lang} = hi / en, {voice} = Voice ID. The server answers with audio (WAV / MP3), JSON with base64 audio in "audio", or an audio "url".</small>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Everything runs in your browser. Keys and recordings stay on this computer (keys are only sent to the service they belong to).
+    · <a href="../manhwa-studio/">Manhwa Studio</a>
+  </footer>
+
+  <script>window.MS = { SAMPLE_RATE: 48000 };</script>
+  <script src="../manhwa-studio/js/tts.js"></script>
+  <script src="../manhwa-studio/js/localvoice.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

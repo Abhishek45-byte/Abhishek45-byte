@@ -41,7 +41,17 @@
     if (cfg.key) headers.Authorization = `Bearer ${cfg.key}`;
     let res;
     try {
-      res = await fetch(cfg.url, { method: 'POST', signal, headers, body: JSON.stringify(fill(tpl)) });
+      const payload = fill(tpl);
+      // Hindi written in English letters, also in Devanagari: voice models such as Chatterbox read that far better
+      if (payload && typeof payload === 'object' && !Array.isArray(payload) && !('text_hi' in payload) && lang === 'hi' && MS.hinglishToDevanagari) {
+        payload.text_hi = MS.hinglishToDevanagari(text);
+      }
+      // delivery: how energetic the voice is, and the panel's mood (funny, action, sad…)
+      if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        if (!('energy' in payload)) payload.energy = cfg.energy || 'energetic';
+        if (!('mood' in payload) && cfg.mood) payload.mood = cfg.mood;
+      }
+      res = await fetch(cfg.url, { method: 'POST', signal, headers, body: JSON.stringify(payload) });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       throw Object.assign(new Error(`Could not reach your voice server at ${cfg.url}. Is the Kaggle cell still running, and is the link current (it changes every run)?`), { status: 400 });
@@ -63,6 +73,9 @@
     }
     return res.arrayBuffer();
   }
+
+  /** Speak one line with any provider; returns the audio bytes (ArrayBuffer). */
+  MS.synth = (cfg, text, prev, next, signal) => synth(cfg, text, prev, next, signal);
 
   /* ---------------- Mirli (formerly Soundbox), on this computer ---------------- */
   MS.MIRLI_DEFAULT = 'http://127.0.0.1:17494';
@@ -255,7 +268,7 @@
         const prev = panels[i - 1] && panels[i - 1].narration;
         const next = panels[i + 1] && panels[i + 1].narration;
         try {
-          const ab = await synth(cfg, p.narration, prev, next, signal);
+          const ab = await synth({ ...cfg, mood: p.mood }, p.narration, prev, next, signal);
           p.clip = await decodeToMono(ab);
           p.clipText = p.narration;
           p.clipSource = cfg.provider === 'custom' || (cfg.provider === 'mirli' && cfg.voice && cfg.voice !== 'default') ? 'clone' : 'ai';

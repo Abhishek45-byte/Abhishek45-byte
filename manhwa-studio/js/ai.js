@@ -14,6 +14,37 @@
 
   MS.MOODS = ['calm', 'funny', 'tense', 'action', 'sad', 'dark', 'mystery', 'epic', 'romantic'];
 
+  /** Prompt for turning script lines into spoken Hindi (Devanagari). */
+  MS.hindiPrompt = function (lines) {
+    return `Rewrite each line below as natural spoken Hindi in Devanagari script, for a voiceover of a manhwa recap on YouTube.
+- If a line is English, translate it. If it is Hinglish in English letters, write the same words in Devanagari.
+- Make it sound like an energetic, funny Hindi YouTuber telling the story to friends: short punchy sentences, exclamations, the odd "भाई", rhetorical questions, comic timing on the punchlines. Natural spoken Hindi, never bookish.
+- Common English words (hero, system, level, boss) may stay, but written in Devanagari.
+- Keep names of people and places (write them in Devanagari). Keep the jokes, punchlines and the meaning. Do not add or drop lines.
+- Numbers as words.
+
+Reply with ONLY this JSON: {"lines": ["...", "..."]} with exactly ${lines.length} items, in the same order.
+
+${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`;
+  };
+
+  /** Lines → Hindi (Devanagari) with Claude. */
+  MS.toHindiClaude = async function (apiKey, lines, signal) {
+    const { z } = AnthropicSDK;
+    const c = client(apiKey);
+    try {
+      const out = await parse(c, {
+        max_tokens: 16000,
+        output_config: { effort: 'low', format: AnthropicSDK.betaZodOutputFormat(z.object({ lines: z.array(z.string()) })) },
+        messages: [{ role: 'user', content: MS.hindiPrompt(lines) }],
+      }, signal);
+      return out.lines;
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      throw new Error(errorText(e));
+    }
+  };
+
   MS.LANGUAGES = {
     hinglish: 'Hinglish (Hindi written in Roman letters, mixed with common English words, the way Indian YouTubers talk)',
     hindi: 'Hindi in Devanagari script',
@@ -192,11 +223,13 @@ Comedy: like a popular Hindi recap creator, add short punchlines and witty one-l
   /** Chapter markers every ~ total/8 seconds (YouTube needs 0:00 first, >= 10 s apart). */
   MS.chapterMarks = function (P) {
     const total = P.length ? P[P.length - 1].start + P[P.length - 1].dur : 0;
+    const off = MS.trailerSeconds ? MS.trailerSeconds(P) : 0; // the trailer plays first
     const marks = [];
+    if (off) marks.push({ t: 0, line: 'Trailer: best moments of this video', panel: 0 });
     const step = Math.max(60, total / 8);
     for (let t = 0; t < total - 30; t += step) {
       const i = MS.findPanelIndex(P, t);
-      marks.push({ t: Math.round(P[i].start), line: (P[i].narration || '').slice(0, 140), panel: i });
+      marks.push({ t: Math.round(P[i].start + off), line: (P[i].narration || '').slice(0, 140), panel: i });
     }
     if (marks[0]) marks[0].t = 0;
     return marks;

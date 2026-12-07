@@ -8,7 +8,9 @@
 #   !wget -q -O voice_server.py https://abhishek45-byte.github.io/Abhishek45-byte/manhwa-studio/tools/voice_server.py
 #   %run -i voice_server.py
 #
-#   Before that, define ONE of these in your notebook:
+#   Works by itself with Chatterbox Multilingual (Resemble AI): it finds the
+#   model your notebook loaded (or loads it) and your voice sample in
+#   /kaggle/input. Otherwise define ONE of these in your notebook:
 #     def my_tts(text, language):  ...  return wav_bytes   # any voice clone
 #     tts = TTS(".../xtts_v2")  and  SPEAKER_WAV = "/kaggle/input/.../my_voice.wav"
 #
@@ -53,7 +55,115 @@ SPEAKER_WAV = globals().get("SPEAKER_WAV", "/kaggle/input/my-voice/sample.wav")
 USE_TUNNEL = bool(os.environ.get("KAGGLE_KERNEL_RUN_TYPE")) or os.environ.get("MANHWA_VOICE_TUNNEL") == "1"
 
 
-def synthesize(text: str, language: str) -> bytes:
+AUDIO_EXT = (".wav", ".mp3", ".m4a", ".flac", ".ogg", ".opus", ".webm")
+
+
+def _voice_sample():
+    """Your voice recording: SPEAKER_WAV / AUDIO_PROMPT_PATH if set, else the first audio file in /kaggle/input."""
+    g = globals()
+    for name in ("SPEAKER_WAV", "AUDIO_PROMPT_PATH", "VOICE_SAMPLE", "audio_prompt_path", "speaker_wav", "ref_audio", "REF_AUDIO"):
+        v = g.get(name)
+        if isinstance(v, str) and os.path.exists(v):
+            return v
+    for root in ("/kaggle/input", "/kaggle/working"):
+        if os.path.isdir(root):
+            for dirpath, _, files in sorted(os.walk(root)):
+                for f in sorted(files):
+                    if f.lower().endswith(AUDIO_EXT) and "manhwa_voice" not in f:
+                        return os.path.join(dirpath, f)
+    return None
+
+
+def _find_chatterbox():
+    """A Chatterbox model your notebook already loaded (any variable name)."""
+    g = globals()
+    cached = g.get("_MANHWA_CB")
+    if cached is not None:
+        return cached
+    for v in list(g.values()):
+        if type(v).__name__.startswith("Chatterbox") and hasattr(v, "generate"):
+            return v
+    return None
+
+
+def _load_chatterbox():
+    """Load Chatterbox Multilingual if it is installed but no model was found."""
+    g = globals()
+    try:
+        from chatterbox.mtl_tts import ChatterboxMultilingualTTS  # noqa
+    except Exception:
+        return None
+    try:
+        import torch
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    except Exception:
+        device = "cpu"
+    print(f"Loading Chatterbox Multilingual on {device} (first time takes a few minutes)…")
+    g["_MANHWA_CB"] = ChatterboxMultilingualTTS.from_pretrained(device=device)
+    print("Chatterbox loaded.")
+    return g["_MANHWA_CB"]
+
+
+def _split_text(text, limit=240):
+    """Chatterbox speaks best in short pieces: split long text at sentence ends."""
+    parts = re.findall(r"[^.!?।\n]+[.!?।]*", text) or [text]
+    out, cur = [], ""
+    for p in parts:
+        p = p.strip()
+        if not p:
+            continue
+        if cur and len(cur) + len(p) + 1 > limit:
+            out.append(cur)
+            cur = p
+        else:
+            cur = (cur + " " + p).strip()
+    if cur:
+        out.append(cur)
+    return out or [text]
+
+
+# How expressive Chatterbox is. Chatterbox's own advice: for expressive or dramatic
+# speech use a lower cfg_weight (about 0.3) and a higher exaggeration (0.7 or more).
+ENERGY = {  # energy: (exaggeration, cfg_weight)
+    "calm": (0.45, 0.5),
+    "normal": (0.6, 0.45),
+    "energetic": (0.8, 0.35),
+    "dramatic": (1.0, 0.3),
+}
+MOOD_BOOST = {"funny": 0.12, "action": 0.12, "epic": 0.15, "tense": 0.06, "mystery": 0.0,
+              "dark": 0.0, "calm": -0.12, "sad": -0.12, "romantic": -0.06}
+
+
+def _chatterbox_say(model, text, language, energy="energetic", mood=""):
+    sample = _voice_sample()
+    if not sample:
+        raise FileNotFoundError("No voice sample found. Add your recording as a Kaggle dataset (Add Input), or set SPEAKER_WAV = '/kaggle/input/…/your_voice.wav' and run this cell again.")
+    lang = "en" if str(language).startswith("en") else "hi"
+    exa, cfgw = ENERGY.get(str(energy), ENERGY["energetic"])
+    exa = max(0.25, min(1.3, exa + MOOD_BOOST.get(str(mood), 0.0)))
+    style = dict(exaggeration=exa, cfg_weight=cfgw, temperature=0.8)
+    pieces = []
+    for chunk in _split_text(text):
+        try:
+            wav = model.generate(chunk, language_id=lang, audio_prompt_path=sample, **style)
+        except TypeError:
+            try:  # English-only Chatterbox
+                wav = model.generate(chunk, audio_prompt_path=sample, **style)
+            except TypeError:  # an older version without the style settings
+                wav = model.generate(chunk, audio_prompt_path=sample)
+        pieces.append(wav.squeeze().detach().float().cpu().numpy())
+    try:
+        import numpy as np
+        gap = np.zeros(int(model.sr * 0.15), dtype="float32")
+        out = pieces[0]
+        for x in pieces[1:]:
+            out = np.concatenate([out, gap, x])
+    except Exception:
+        out = [v for x in pieces for v in list(x)]
+    return numpy_to_wav(out, sample_rate=model.sr)
+
+
+def synthesize(text: str, language: str, text_hi: str = "", energy: str = "energetic", mood: str = "") -> bytes:
     """Return the audio (WAV or MP3 bytes) of `text` spoken in your cloned voice.
 
     `language` is "hi" (Hindi / Hinglish) or "en" (English).
@@ -81,6 +191,13 @@ def synthesize(text: str, language: str) -> bytes:
         with open(out, "rb") as f:
             return f.read()
 
+    # Chatterbox Multilingual (Resemble AI): found in the notebook, or loaded here.
+    # Hindi in English letters is sent in Devanagari (text_hi), which it reads much better.
+    cb = _find_chatterbox() or _load_chatterbox()
+    if cb is not None:
+        say = text_hi if (text_hi and not str(language).startswith("en")) else text
+        return _chatterbox_say(cb, say, language, energy, mood)
+
     # Test mode: a beep instead of a voice, to check the connection.
     if os.environ.get("MANHWA_VOICE_DEMO") == "1":
         return _beep_wav(seconds=min(6.0, 0.8 + len(text) / 18))
@@ -95,8 +212,9 @@ def synthesize(text: str, language: str) -> bytes:
     #   return open("/tmp/out.wav", "rb").read()
     # ----------------------------------------------------------------------
     raise NotImplementedError(
-        "Define my_tts(text, language) in your notebook (returning WAV bytes, a file path "
-        "or samples), or create `tts` with Coqui TTS and set SPEAKER_WAV, then run this again."
+        "No voice model found. Run your notebook's install / model cells first (for Chatterbox: "
+        "pip install chatterbox-tts), then press Test again. Or define my_tts(text, language) "
+        "in your notebook (returning WAV bytes, a file path or samples)."
     )
 
 
@@ -107,11 +225,16 @@ def numpy_to_wav(samples, sample_rate: int) -> bytes:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(int(sample_rate))
-        frames = bytearray()
-        for v in list(samples):
-            v = max(-1.0, min(1.0, float(v)))
-            frames += struct.pack("<h", int(v * 32767))
-        w.writeframes(bytes(frames))
+        try:
+            import numpy as np
+            a = np.clip(np.asarray(samples, dtype="float32").reshape(-1), -1.0, 1.0)
+            w.writeframes((a * 32767).astype("<i2").tobytes())
+        except ImportError:
+            frames = bytearray()
+            for v in list(samples):
+                v = max(-1.0, min(1.0, float(v)))
+                frames += struct.pack("<h", int(v * 32767))
+            w.writeframes(bytes(frames))
     return buf.getvalue()
 
 
@@ -151,10 +274,13 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length) or b"{}")
             text = str(data.get("text", "")).strip()
             language = str(data.get("language", "hi"))[:5] or "hi"
+            text_hi = str(data.get("text_hi", "")).strip()
+            energy = str(data.get("energy", "energetic"))[:20]
+            mood = str(data.get("mood", ""))[:20]
             if not text:
                 raise ValueError("no text")
             with _lock:
-                audio = synthesize(text, language)
+                audio = synthesize(text, language, text_hi, energy, mood)
             ctype = "audio/wav" if audio[:4] == b"RIFF" else "audio/mpeg"
             self.send_response(200)
             self._cors()
@@ -179,7 +305,12 @@ def _start_server():
     try:
         httpd = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     except OSError:
-        print(f"Port {PORT} is busy: the server is probably already running from an earlier run. Restart the notebook to start fresh.")
+        # already running from an earlier run of this cell: it uses the new code anyway
+        link = globals().get("_MANHWA_LINK")
+        print("\n✅ Voice server is already running (it now uses your latest cells).")
+        if link:
+            print("👉 Your link (unchanged):\n")
+            print(f"    {link}/tts\n")
         return None
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
@@ -216,13 +347,39 @@ def _in_notebook() -> bool:
         return False
 
 
+def _status():
+    cb = _find_chatterbox()
+    sample = _voice_sample()
+    if callable(globals().get("my_tts")):
+        print("🎙 Using your my_tts() function.")
+    elif cb is not None:
+        print(f"🎙 Using your Chatterbox model · voice sample: {sample or 'NOT FOUND (add your recording as a dataset)'}")
+    else:
+        try:
+            import chatterbox  # noqa
+            print(f"🎙 Chatterbox is installed: loading it now in the background (a few minutes). Voice sample: {sample or 'NOT FOUND'}")
+
+            def _bg():
+                with _lock:
+                    if _find_chatterbox() is None:
+                        _load_chatterbox()
+            threading.Thread(target=_bg, daemon=True).start()
+        except Exception:
+            print("⚠️ No voice model yet. Run your install / model cells (pip install chatterbox-tts), then press Test.")
+
+
 if _start_server():
     if USE_TUNNEL:
         link = _start_tunnel()
+        globals()["_MANHWA_LINK"] = link
         print("\n✅ Voice server is running.")
         print("👉 Paste this into Manhwa Studio → Voice → My voice clone:\n")
         print(f"    {link}/tts\n")
     else:
         print(f"\n✅ Voice server is running.\n👉 Use this in Manhwa Studio:  http://localhost:{PORT}/tts\n")
     if not _in_notebook():
+        _status()
         threading.Event().wait()  # plain `python voice_server.py`: keep running
+
+if _in_notebook():
+    _status()

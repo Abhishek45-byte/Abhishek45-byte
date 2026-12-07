@@ -180,6 +180,14 @@
           </details>
           <p class="hint-top tip">Every line can be edited in the panel list on the right.</p>
         </section>
+
+        <section class="card">
+          <h2><span class="num">अ</span> Hindi for the voice</h2>
+          <p class="hint-top">Voices speak Hindi best from Hindi letters (देवनागरी). This turns the whole script, English or Hinglish, into spoken Hindi. It uses your AI (free or Claude) when it is set up; without AI it only converts Hinglish letters.</p>
+          <button class="btn" id="toHindi" type="button" disabled>🔤 Convert the script to Hindi (देवनागरी)</button>
+          <label class="check"><input type="checkbox" id="autoHindi" checked /> Do this by itself before every voiceover (not for English)</label>
+          <small id="toHindiMeta" class="hint"></small>
+        </section>
       </div>
 
       <!-- ============ STEP 3: VOICE ============ -->
@@ -251,6 +259,15 @@
               <label for="ttsUrl">Voice server URL</label>
               <input type="text" id="ttsUrl" placeholder="http://localhost:8020/tts" />
             </div>
+            <div class="field">
+              <label for="ttsEnergy">Delivery (your voice clone)</label>
+              <select id="ttsEnergy">
+                <option value="calm">Calm</option>
+                <option value="normal">Normal</option>
+                <option value="energetic" selected>Energetic YouTuber</option>
+                <option value="dramatic">Very dramatic</option>
+              </select>
+            </div>
             <details class="adv">
               <summary>Request format (advanced)</summary>
               <div class="field">
@@ -269,6 +286,7 @@
             <input type="password" id="ttsKey" placeholder="API key" autocomplete="off" />
           </div>
           <small class="hint" id="ttsHelp"></small>
+          <small class="hint">More voice tools (long script → voiceover, clean a recording, Hinglish → Hindi): <a href="../voice-studio/" target="_blank" rel="noopener">Voice Studio</a></small>
           <details class="adv clone-voice" id="cloneBox">
             <summary>🧬 Clone my voice (ElevenLabs / Cartesia)</summary>
             <p class="hint-top">Record 20–60 seconds of your natural voice (or upload a clean recording). The service makes a copy of your voice and its voice ID is filled in above. Then press <b>Make voiceover</b>.</p>
@@ -363,7 +381,7 @@
       <div class="step" data-step="4">
         <section class="card">
           <h2><span class="num">4</span> Look</h2>
-          <label class="check"><input type="checkbox" id="subOn" checked /> <b>Subtitles</b> (the narration as captions)</label>
+          <label class="check"><input type="checkbox" id="subOn" /> <b>Subtitles</b> (the narration as captions)</label>
           <div class="row2 sub-opts">
             <div class="field">
               <label for="subStyle">Subtitle style</label>
@@ -390,6 +408,7 @@
           <div class="field">
             <label for="optBg">Background</label>
             <select id="optBg">
+              <option value="recap">Recap style: full-height panel, zoomed background, punch-ins</option>
               <option value="blur">Blurred panel</option>
               <option value="black">Black</option>
               <option value="white">White</option>
@@ -408,9 +427,9 @@
           <div class="field">
             <label for="musicMode">Background music</label>
             <select id="musicMode">
+              <option value="none" selected>No music</option>
               <option value="auto">Automatic, matches the mood (copyright-free)</option>
               <option value="file">My own music file</option>
-              <option value="none">No music</option>
             </select>
           </div>
           <label class="drop small" id="musicDrop" hidden>
@@ -502,7 +521,18 @@
                 <option value="60">60 fps</option>
               </select>
             </div>
+            <div class="field">
+              <label for="optTrailer">Trailer at the start</label>
+              <select id="optTrailer">
+                <option value="0">No trailer</option>
+                <option value="20">20 s trailer</option>
+                <option value="30" selected>30 s trailer</option>
+                <option value="45">45 s trailer</option>
+                <option value="60">1 min trailer</option>
+              </select>
+            </div>
           </div>
+          <small class="hint" id="trailerNote">The best moments (action, funny, epic panels with their voice) play first, then the full video from the start.</small>
           <button class="btn primary" id="exportBtn" type="button" disabled>Export video</button>
           <div class="progress" id="progressWrap" hidden>
             <div class="bar"><div id="progressBar"></div></div>
@@ -660,6 +690,7 @@
   <script src="js/ears.js"></script>
   <script src="js/review.js"></script>
   <script src="js/captions.js"></script>
+    <script src="js/trailer.js"></script>
   <script src="js/music.js"></script>
   <script src="js/youtube.js"></script>
   <script src="js/free.js"></script>
