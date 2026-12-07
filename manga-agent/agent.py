@@ -266,6 +266,11 @@ def download_story(titles: list[str], chapters_spec: str, lang: str, out: Path,
         wanted = sorted(available)
     elif spec.startswith("first"):
         wanted = sorted(available)[: int(spec[5:] or 1)]
+        if wanted[0] > 1:
+            print(f"   ⚠️  Warning: MangaDex has no chapter 1 for this story. Its first chapter "
+                  f"there is {wanted[0]:g}, so you'll get chapters "
+                  f"{', '.join(f'{n:g}' for n in wanted)}, not the start of the story.\n"
+                  f"   The early chapters are probably only on an official site (Webtoon, Tapas, ...).")
     else:
         wanted = parse_range(spec)
     missing = [n for n in wanted if n not in available]

@@ -52,7 +52,7 @@ python agent.py auto --country KR --count 3 --chapters first2
 | `--country KR / JP / CN` | manhwa / manga / manhua |
 | `--genre Action` | Action, Fantasy, Romance, Comedy, Drama, ... |
 | `--sort score / popular / trending` | how to rank (default `score`) |
-| `--chapters 1-5,8` / `first3` / `all` | which chapters to download |
+| `--chapters 1-5,8` / `first3` / `all` | which chapters to download (`first3` warns you when MangaDex has no chapter 1) |
 | `--lang en` | chapter language |
 | `--data-saver` | smaller images, faster download |
 | `--goal "..."` | what the AI should pick for |
