@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dub Studio</title>
+  <meta name="description" content="AI dubbing and automatic video editing in your browser: transcribe, translate, re-voice, cut silences, zoom, subtitles, export MP4." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237c4dff'/%3E%3Cpath d='M22 18v28l24-14z' fill='white'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="../voice-studio/css/style.css" />
+  <link rel="stylesheet" href="css/dub.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🎬</span>
+      <div>
+        <h1>Dub Studio</h1>
+        <p>AI dubbing + automatic video edit, all in your browser</p>
+      </div>
+    </div>
+    <span id="status" class="status" role="status">Ready</span>
+  </header>
+
+  <main>
+    <!-- 1. video -->
+    <section class="card">
+      <h2>1 · Your video <small>MP4, MOV or WebM. It stays on this computer.</small></h2>
+      <div class="row">
+        <label class="btn primary file">Choose a video<input type="file" id="videoFile" accept="video/*,.mp4,.mov,.webm,.mkv" hidden /></label>
+        <span class="hint" id="videoMeta">No video yet</span>
+      </div>
+      <video id="srcVideo" controls playsinline hidden></video>
+      <div class="two modes">
+        <label class="check"><input type="checkbox" id="doDub" checked /> 🎙 Dub it into another language (or a new voice)</label>
+        <label class="check"><input type="checkbox" id="doEdit" checked /> ✂ Edit it automatically (cut pauses, zoom, subtitles)</label>
+      </div>
+      <div class="row">
+        <button class="btn primary big" id="oneClick" type="button" disabled>⚡ Do everything</button>
+        <button class="btn" id="cancel" type="button" hidden>Stop</button>
+        <span class="hint" id="oneMsg">Set up steps 2–4 once; then one click makes the whole video.</span>
+      </div>
+      <div class="progress"><div id="bar"></div></div>
+    </section>
+
+    <!-- 2. words -->
+    <section class="card">
+      <h2>2 · Find the words <small>speech → text with times</small></h2>
+      <div class="grid">
+        <div class="field">
+          <label for="asr">How</label>
+          <select id="asr">
+            <option value="browser">Free AI in the browser (Whisper)</option>
+            <option value="api">Online speech API (Groq free, OpenAI…)</option>
+            <option value="srt">Upload subtitles (.srt / .vtt)</option>
+            <option value="loud">No words, only find pauses (edit only)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="srcLang">Spoken language</label>
+          <select id="srcLang">
+            <option value="auto">Detect</option>
+            <option value="en">English</option>
+            <option value="hi">Hindi</option>
+            <option value="ur">Urdu</option>
+            <option value="bn">Bengali</option>
+            <option value="ta">Tamil</option>
+            <option value="te">Telugu</option>
+            <option value="mr">Marathi</option>
+            <option value="ja">Japanese</option>
+            <option value="ko">Korean</option>
+            <option value="zh">Chinese</option>
+            <option value="es">Spanish</option>
+            <option value="fr">French</option>
+            <option value="de">German</option>
+            <option value="ru">Russian</option>
+            <option value="ar">Arabic</option>
+            <option value="pt">Portuguese</option>
+            <option value="id">Indonesian</option>
+          </select>
+        </div>
+        <div class="field a-browser">
+          <label for="asrModel">Model</label>
+          <select id="asrModel">
+            <option value="onnx-community/whisper-tiny">Tiny: fastest (40 MB)</option>
+            <option value="onnx-community/whisper-base" selected>Base: good (80 MB)</option>
+            <option value="onnx-community/whisper-small">Small: best, slow (250 MB)</option>
+          </select>
+        </div>
+        <div class="field a-api">
+          <label for="asrPreset">Service</label>
+          <select id="asrPreset">
+            <option value="groq">Groq (free key)</option>
+            <option value="openai">OpenAI</option>
+            <option value="other">Other OpenAI-compatible</option>
+          </select>
+        </div>
+        <div class="field a-api wide">
+          <label for="asrBase">API address</label>
+          <input id="asrBase" type="url" />
+        </div>
+        <div class="field a-api">
+          <label for="asrKey">API key</label>
+          <input id="asrKey" type="password" autocomplete="off" placeholder="stays in this browser" />
+        </div>
+        <div class="field a-api">
+          <label for="asrApiModel">Model</label>
+          <input id="asrApiModel" type="text" />
+        </div>
+        <div class="field a-loud">
+          <label for="sens">Pause finder</label>
+          <select id="sens">
+            <option value="0.25">Strict (cuts more)</option>
+            <option value="0.5" selected>Normal</option>
+            <option value="0.75">Gentle (cuts less)</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint" id="asrHelp"></p>
+      <div class="row">
+        <button class="btn" id="transcribe" type="button" disabled>🔎 Find the words</button>
+        <label class="btn file a-srt">Upload .srt<input type="file" id="srtFile" accept=".srt,.vtt,text/plain" hidden /></label>
+        <span class="hint" id="asrMsg"></span>
+      </div>
+    </section>
+
+    <!-- 3. translate -->
+    <section class="card dub-only">
+      <h2>3 · Translate <small>what the new voice will say</small></h2>
+      <div class="grid">
+        <div class="field">
+          <label for="tgtLang">Dub into</label>
+          <select id="tgtLang">
+            <option value="hi">Hindi</option>
+            <option value="hinglish">Hinglish (AI only)</option>
+            <option value="en">English</option>
+            <option value="ur">Urdu</option>
+            <option value="bn">Bengali</option>
+            <option value="ta">Tamil</option>
+            <option value="te">Telugu</option>
+            <option value="mr">Marathi</option>
+            <option value="gu">Gujarati</option>
+            <option value="pa">Punjabi</option>
+            <option value="es">Spanish</option>
+            <option value="fr">French</option>
+            <option value="de">German</option>
+            <option value="pt">Portuguese</option>
+            <option value="ar">Arabic</option>
+            <option value="ru">Russian</option>
+            <option value="ja">Japanese</option>
+            <option value="ko">Korean</option>
+            <option value="id">Indonesian</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="mt">Translator</label>
+          <select id="mt">
+            <option value="google">Free (Google Translate)</option>
+            <option value="ai">AI: natural, fits the timing</option>
+            <option value="none">No translation: same words, new voice</option>
+          </select>
+        </div>
+        <div class="field t-ai">
+          <label for="aiPreset">AI service</label>
+          <select id="aiPreset">
+            <option value="gemini">Google Gemini (free key)</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="freemodel">FreeModel</option>
+            <option value="freellmapi">FreeLLMAPI on my computer</option>
+            <option value="omniroute">OmniRoute on my computer</option>
+            <option value="groq">Groq (free key)</option>
+            <option value="openai">OpenAI</option>
+          </select>
+        </div>
+        <div class="field t-ai wide">
+          <label for="aiBase">AI address</label>
+          <input id="aiBase" type="url" />
+        </div>
+        <div class="field t-ai">
+          <label for="aiKey">AI key</label>
+          <input id="aiKey" type="password" autocomplete="off" placeholder="stays in this browser" />
+        </div>
+        <div class="field t-ai">
+          <label for="aiModel">AI model</label>
+          <input id="aiModel" type="text" />
+        </div>
+        <div class="field t-ai wide">
+          <label for="aiNote">Style note (optional)</label>
+          <input id="aiNote" type="text" placeholder="e.g. casual YouTuber tone, keep English tech words" />
+        </div>
+      </div>
+      <p class="hint" id="mtHelp"></p>
+      <div class="row">
+        <button class="btn" id="translate" type="button" disabled>🌐 Translate</button>
+        <span class="hint" id="mtMsg"></span>
+      </div>
+    </section>
+
+    <!-- 4. voice (same fields and saved settings as Voice Studio) -->
+    <section class="card dub-only" id="voiceCard">
+      <h2>4 · New voice <small>same voices as Voice Studio</small></h2>
+      <div class="grid">
+        <div class="field">
+          <label for="provider">Voice</label>
+          <select id="provider">
+            <option value="local">Free voice in the browser (Hindi / English)</option>
+            <option value="custom">My voice clone (my Kaggle server)</option>
+            <option value="mirli">Mirli on my computer (free)</option>
+            <option value="elevenlabs">ElevenLabs (all languages)</option>
+            <option value="cartesia">Cartesia</option>
+            <option value="openai">OpenAI</option>
+          </select>
+        </div>
+        <div class="field p-local">
+          <label for="localVoice">Free voice</label>
+          <select id="localVoice">
+            <option value="hi_IN-pratham-medium">Hindi, male (Pratham)</option>
+            <option value="hi_IN-priyamvada-medium">Hindi, female (Priyamvada)</option>
+            <option value="en_US-ryan-medium">English, male (Ryan)</option>
+          </select>
+        </div>
+        <div class="field p-local">
+          <label for="localSpeed">Speed</label>
+          <select id="localSpeed">
+            <option value="0.9">Slow</option>
+            <option value="1" selected>Normal</option>
+            <option value="1.1">A bit fast</option>
+            <option value="1.25">Fast</option>
+          </select>
+        </div>
+        <div class="field p-custom wide">
+          <label for="url">Voice server URL</label>
+          <input id="url" type="url" placeholder="https://….trycloudflare.com/tts" />
+        </div>
+        <div class="field p-custom">
+          <label for="energy">Delivery</label>
+          <select id="energy">
+            <option value="calm">Calm</option>
+            <option value="normal" selected>Normal</option>
+            <option value="energetic">Energetic YouTuber</option>
+            <option value="dramatic">Very dramatic</option>
+          </select>
+        </div>
+        <div class="field p-mirli wide">
+          <label for="mirliUrl">Mirli address</label>
+          <input id="mirliUrl" type="url" placeholder="http://127.0.0.1:17494" />
+        </div>
+        <div class="field p-key">
+          <label for="key">API key</label>
+          <input id="key" type="password" autocomplete="off" placeholder="API key (stays in this browser)" />
+        </div>
+        <div class="field p-key p-mirli">
+          <label for="voiceId">Voice ID</label>
+          <input id="voiceId" type="text" placeholder="voice id (empty = default)" />
+        </div>
+      </div>
+      <p class="hint" id="providerHelp"></p>
+      <div class="row">
+        <button class="btn" id="testVoice" type="button">▶ Test the voice</button>
+        <button class="btn" id="voiceAll" type="button" disabled>🎙 Make the dub voice</button>
+        <span class="hint" id="voiceMsg"></span>
+      </div>
+    </section>
+
+    <!-- lines -->
+    <section class="card" id="linesCard" hidden>
+      <h2>Lines <small id="linesMeta"></small></h2>
+      <p class="hint">Fix any line, then press ↻ to voice it again. ✂ removes that part from the video (when editing is on). The ⏩ number shows how much a line is sped up to fit.</p>
+      <ol class="lines" id="lines"></ol>
+    </section>
+
+    <!-- 5. edit -->
+    <section class="card">
+      <h2>5 · Edit &amp; look</h2>
+      <div class="grid">
+        <div class="field edit-only">
+          <label for="cutSilence">Pauses</label>
+          <select id="cutSilence">
+            <option value="0.2">Cut hard (keep 0.2 s)</option>
+            <option value="0.35" selected>Cut (keep 0.35 s)</option>
+            <option value="0.6">Cut gently (keep 0.6 s)</option>
+            <option value="off">Keep all pauses</option>
+          </select>
+        </div>
+        <div class="field edit-only">
+          <label for="zoom">Zoom</label>
+          <select id="zoom">
+            <option value="punch" selected>Punch-in on every other line</option>
+            <option value="slow">Slow push-in</option>
+            <option value="off">No zoom</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="subs">Subtitles in the video</label>
+          <select id="subs">
+            <option value="off" selected>Off</option>
+            <option value="white">White</option>
+            <option value="yellow">Yellow</option>
+            <option value="box">White on dark box</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="subSize">Subtitle size</label>
+          <select id="subSize">
+            <option value="0.8">Small</option>
+            <option value="1" selected>Medium</option>
+            <option value="1.25">Big</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="format">Format</label>
+          <select id="format">
+            <option value="source" selected>Same as the video</option>
+            <option value="1920x1080">YouTube 16:9 (1080p)</option>
+            <option value="1280x720">16:9 (720p, faster)</option>
+            <option value="1080x1920">Shorts / Reels 9:16</option>
+            <option value="1080x1080">Square 1:1</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fit">When the shape changes</label>
+          <select id="fit">
+            <option value="blur" selected>Blurred background</option>
+            <option value="crop">Fill (crop the sides)</option>
+            <option value="fit">Black bars</option>
+          </select>
+        </div>
+        <div class="field dub-only">
+          <label for="origVol">Original sound under the dub</label>
+          <select id="origVol">
+            <option value="0">Off (voice only)</option>
+            <option value="0.08">Very quiet</option>
+            <option value="0.15" selected>Quiet</option>
+            <option value="0.3">Medium</option>
+          </select>
+        </div>
+        <div class="field dub-only">
+          <label for="gapVol">Original sound between lines</label>
+          <select id="gapVol">
+            <option value="same" selected>Same as under the dub</option>
+            <option value="1">Full</option>
+          </select>
+        </div>
+        <div class="field dub-only">
+          <label for="maxSpeed">Long lines may be sped up to</label>
+          <select id="maxSpeed">
+            <option value="1">Never (slow the video instead)</option>
+            <option value="1.15">1.15×</option>
+            <option value="1.3" selected>1.3×</option>
+            <option value="1.5">1.5×</option>
+          </select>
+        </div>
+        <div class="field edit-only">
+          <label class="check"><input type="checkbox" id="cutFillers" checked /> Cut “um”, “uh” and noise-only lines</label>
+        </div>
+      </div>
+      <p class="hint" id="planMsg"></p>
+    </section>
+
+    <!-- 6. preview & export -->
+    <section class="card">
+      <h2>6 · Preview &amp; export</h2>
+      <canvas id="preview" width="960" height="540"></canvas>
+      <div class="row">
+        <button class="btn" id="play" type="button" disabled>▶ Preview</button>
+        <button class="btn primary" id="export" type="button" disabled>⬇ Export MP4</button>
+        <button class="btn" id="dlAudio" type="button" disabled>Sound only (WAV)</button>
+        <button class="btn" id="dlSrt" type="button" disabled>Subtitles (.srt)</button>
+        <button class="btn" id="dlSrtSrc" type="button" disabled>Original words (.srt)</button>
+      </div>
+      <p class="hint" id="exportMsg"></p>
+      <video id="outVideo" controls playsinline hidden></video>
+      <a id="outLink" class="btn primary" hidden>Save the video</a>
+    </section>
+  </main>
+
+  <p class="foot">Dub Studio · part of <a href="../manhwa-studio/">Manhwa Studio</a> and <a href="../voice-studio/">Voice Studio</a>. Only dub videos you have the rights to. Keys stay in this browser.</p>
+
+  <script>window.MS = { SAMPLE_RATE: 48000 };</script>
+  <script src="../manhwa-studio/js/tts.js"></script>
+  <script src="../manhwa-studio/js/localvoice.js"></script>
+  <script src="../manhwa-studio/js/compat.js"></script>
+  <script src="../manhwa-studio/vendor/mp4-muxer.js"></script>
+  <script src="vendor/mp4box.all.min.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/media.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
