@@ -15,4 +15,6 @@ Voices:
 - **Your Kaggle voice clone server.**
 - **ElevenLabs, Cartesia and OpenAI.** These need your own API key, which stays in this browser.
 
+Dub a whole video into another language, with automatic editing: [Dub Studio](../dub-studio/).
+
 The voice code is shared with Manhwa Studio (`../manhwa-studio/js/tts.js`, `localvoice.js`).

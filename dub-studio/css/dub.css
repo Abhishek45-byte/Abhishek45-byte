@@ -1,0 +1,35 @@
+/* Dub Studio: extras on top of ../voice-studio/css/style.css */
+#srcVideo, #outVideo { width: 100%; max-height: 360px; margin-top: 12px; border-radius: 10px; background: #000; }
+#preview { width: 100%; max-height: 540px; object-fit: contain; margin-top: 4px; border-radius: 10px; background: #000; display: block; }
+.modes { margin-top: 6px; }
+.btn.big { padding: 10px 18px; font-size: 15px; }
+
+body.no-dub .dub-only, body.no-edit .edit-only { display: none !important; }
+body:not(.asr-browser) .a-browser, body:not(.asr-api) .a-api, body:not(.asr-srt) .a-srt, body:not(.asr-loud) .a-loud { display: none; }
+body:not(.mt-ai) .t-ai { display: none; }
+body:not(.p-mirli) .p-mirli:not(.p-key) { display: none; }
+body.p-mirli .p-mirli { display: flex; }
+
+.lines { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; max-height: 560px; overflow-y: auto; }
+.lines li {
+  display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: start;
+  padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
+}
+.lines li.skip { opacity: .45; }
+.lines li.skip .txt { text-decoration: line-through; }
+.lines li.bad { border-color: var(--danger); }
+.lines li.busy { border-color: var(--accent); }
+.lines .tm { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.35; padding-top: 2px; }
+.lines .txt { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.lines textarea { min-height: 34px; padding: 6px 8px; width: 100%; box-sizing: border-box; }
+.lines .acts { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: 170px; }
+.lines .acts .btn { padding: 5px 9px; }
+.lines .info { font-size: 11px; color: var(--muted); min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.lines .info.warn { color: var(--danger); }
+.lines .err { grid-column: 2 / -1; color: var(--danger); font-size: 12px; }
+#outLink { margin-top: 10px; text-decoration: none; }
+@media (max-width: 640px) {
+  .two { grid-template-columns: 1fr; }
+  .lines li { grid-template-columns: 1fr; }
+  .lines .acts { justify-content: flex-start; max-width: none; }
+}
