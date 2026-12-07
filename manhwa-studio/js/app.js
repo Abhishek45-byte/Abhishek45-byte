@@ -764,7 +764,6 @@
         }
       }
       // with no voice the narration is shown as subtitles, so the video still tells the story
-      if (one && !state.voice && hasScript() && !$('subOn').checked) { $('subOn').checked = true; readStyle(); refreshCaptions(); }
       const msg = notes.length ? 'Done, but: ' + notes.join('; ') + '.' : kind === 'all' || kind === 'voice+meta' ? 'Done! Preview it, then Export. Upload to YouTube after export.' : 'Done';
       aiProgress(1, msg);
       if (opts.thenExport) {
@@ -1819,6 +1818,12 @@
     e.target.value = '';
   });
   ttsHelp();
+  // new defaults: no background music, no subtitles (applied once over older saved settings)
+  if (store.get('defaults') !== '2') {
+    store.set('musicMode', 'none');
+    store.set('subOn', '0');
+    store.set('defaults', '2');
+  }
   // remember settings in this browser only
   ['compatPreset', 'compatBase', 'compatKey', 'compatModel', 'optBest', 'optComedy', 'autoExport', 'autoRun', 'autoHindi', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'localVoice', 'localSpeed', 'ttsEnergy', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'mirliUrl', 'earsMode', 'earsUrl', 'optEars', 'sfxMode', 'optSfxVol', 'ytClientId', 'musicMode', 'optFormat', 'optRes', 'optTrailer'].forEach((id) => {
     const el = $(id);

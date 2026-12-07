@@ -28,7 +28,7 @@ Then upload a chapter and press **⚡ Make my video**:
 
 - The AI reads every panel and keeps **only the best parts**. It drops empty, scenery, repeated and sound-effect-only panels (usually 15–40%). If it tries to drop more than 60%, all panels are kept.
 - It writes a recap script with **comedy punchlines**: desi one-liners and playful roasts, but not over serious moments.
-- The script is spoken in your voice. Panel timing, subtitles and music are set automatically.
+- The script is spoken in your voice and the panel timing is set automatically. Subtitles and background music are off by default; turn them on in the Style step if you want them.
 - If you ticked it, the video is exported.
 
 The card shows a ✓/✗ checklist of what is set up. Both options ("only the best parts" and "comedy") can be switched off.
@@ -46,7 +46,7 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 
 **Video length:** in the Voice step under Timing, type a target such as `23:40`. Each panel then holds a little longer after its line, with more time on busy or tall panels, so the video ends at exactly that length. The voice is not slowed down. Without a voice, the panel times are scaled to fit. An uploaded voiceover keeps its own length.
 
-**Subtitles:** the narration is shown at the bottom in short chunks, timed to the voice. There are three styles (yellow, white, or white on a dark box) and three sizes.
+**Subtitles** (off by default, Style step): the narration is shown at the bottom in short chunks, timed to the voice. There are three styles (yellow, white, or white on a dark box) and three sizes.
 
 **Your work is saved in this browser:** the panel layout, script, effects and YouTube text are saved per chapter. Load the same chapter images again (even after closing the tab) and they come back. **Start fresh** clears them. Voice clips are not saved, because they are too big.
 
@@ -70,7 +70,7 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 
    Every choice can be changed per panel from the dropdowns. "Re-apply auto effects" resets them.
 4. **Upload the voiceover and it syncs automatically.** The app finds the pauses between your sentences and moves to the next panel *on a pause*, giving each panel time in proportion to its "time weight" (busy and tall panels get more). You can fine-tune any panel change by dragging its line on the timeline (it snaps to pauses).
-5. **Optional background music** loops under the narration and gets quieter while you speak.
+5. **Optional background music** (off by default; Style step → Music) loops under the narration and gets quieter while you speak.
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.
 

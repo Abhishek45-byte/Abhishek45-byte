@@ -1,6 +1,6 @@
 ---
 name: manhwa-recap
-description: Turn a manhwa/manga/webtoon chapter (a folder or zip of page images) into a finished Hindi YouTube recap. It reads every panel, writes a storyteller script, makes a cloned or free voiceover with an automatic listening check, edits the video in the "recap style" (full-height panel, zoomed background, punch-ins, trailer, subtitles, music) with Manhwa Studio, and makes the thumbnail, title, description, chapters and tags. Use when the user uploads chapter images or a zip and asks for a recap video, a voiceover, a thumbnail or YouTube SEO for it.
+description: Turn a manhwa/manga/webtoon chapter (a folder or zip of page images) into a finished Hindi YouTube recap. It reads every panel, writes a storyteller script, makes a cloned or free voiceover with an automatic listening check, edits the video in the "recap style" (full-height panel, zoomed background, punch-ins, trailer; no subtitles or background music unless asked) with Manhwa Studio, and makes the thumbnail, title, description, chapters and tags. Use when the user uploads chapter images or a zip and asks for a recap video, a voiceover, a thumbnail or YouTube SEO for it.
 ---
 
 # Manhwa recap: chapter in, YouTube-ready video out
@@ -43,7 +43,7 @@ Write `<work>/script.tsv` with one line per **kept** panel:
 <panel number>	<mood>	<narration in Devanagari>
 ```
 
-- **Mood** is one of: action, funny, epic, tense, mystery, dark, calm, sad. It sets the voice speed, the music and the trailer picks.
+- **Mood** is one of: action, funny, epic, tense, mystery, dark, calm, sad. It sets the voice speed and the trailer picks (and the music, if music is turned on).
 - **Drop panels:** credits, "Read at …" banners, blank or near-blank strips, text-only boxes and pure sound-effect strips. Fold their words into the neighbouring lines. Expect to drop 15–25%.
 - **Narration:** follow STYLE.md §3. Use third-person storytelling with reported speech and explain the stakes. Use 1–2 sentences per panel (more on key panels, a short beat on action panels). Write numbers as words, and don't put "हाहा" in the text.
 - **First line:** the start of the story ("कहानी शुरू होती है…"). The trailer already shows the hook visuals.
@@ -90,18 +90,18 @@ $VENV/bin/python -I scripts/voice.py --script <work>/script.tsv --out <work>/voi
 
 ```
 node scripts/make_video.js <chapter_dir> <work>/script.tsv <work>/voice <work>/raw.mp4 \
-    --res 1080 --trailer 30 --style recap --subs on --music auto [--watermark "@channel"]
+    --res 1080 --trailer 30 --style recap --subs off --music none [--watermark "@channel"]
 bash scripts/finish.sh <work>/raw.mp4 <work>/final.mp4
 ```
 
-- `make_video.js` drives Manhwa Studio headless: same panel detection, the script import, voice timing per panel, the trailer, recap-style layout, subtitles, mood music and WebCodecs export.
+- `make_video.js` drives Manhwa Studio headless: same panel detection, the script import, voice timing per panel, the trailer, recap-style layout and WebCodecs export. Subtitles and mood music are off by default: add `--subs on` or `--music auto` only when the user asks for them.
 - It also writes `raw.json` with the panel start times.
 - A 12 min 1080p export takes about 10–13 min.
 - `finish.sh` makes H.264 + AAC at −14 LUFS, a file that every player and YouTube accept.
 
 Check before sending:
 
-- **Frames:** grab frames at about 10 points with ffmpeg and look at them. You should see the trailer badge, the layout and the subtitles.
+- **Frames:** grab frames at about 10 points with ffmpeg and look at them. You should see the trailer badge and the layout, and no subtitles unless `--subs on` was used.
 - **Audio:** run `ffprobe` and confirm it has an audio stream.
 - **Voice in the mix:** transcribe 20 s of the final audio with Whisper and confirm the voice is there.
 

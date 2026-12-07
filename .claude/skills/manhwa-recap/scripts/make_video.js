@@ -3,8 +3,8 @@
 //   --res 1080            720 | 1080 | 1440 | 2160
 //   --trailer 30          seconds of best moments first (0 = none)
 //   --style recap         recap (full-height panel, zoomed background, punch-ins) | blur | black
-//   --subs on             on | off
-//   --music auto          auto | none | <path to an mp3>
+//   --subs off            off | on
+//   --music none          none | auto | <path to an mp3>
 //   --motion 40           camera motion 0-100
 //   --watermark "@chan"   small channel name in the corner
 // Also writes <out>.json: panel start times (for YouTube chapters) and the trailer length.
@@ -17,7 +17,7 @@ const args = process.argv.slice(2);
 const pos = args.filter((x, i) => !x.startsWith('--') && !(args[i - 1] || '').startsWith('--'));
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const [chapterDir, scriptFile, voiceDir, outFile] = pos;
-if (!outFile) { console.error('usage: node make_video.js <chapter_dir> <script.tsv> <voice_dir> <out.mp4> [--res 1080 --trailer 30 --style recap --subs on --music auto]'); process.exit(1); }
+if (!outFile) { console.error('usage: node make_video.js <chapter_dir> <script.tsv> <voice_dir> <out.mp4> [--res 1080 --trailer 30 --style recap --subs off --music none]'); process.exit(1); }
 
 const rows = fs.readFileSync(scriptFile, 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#')).map((l) => {
   const [n, mood, ...t] = l.split('\t');
@@ -70,7 +70,7 @@ const wavFor = new Map(rows.map((r) => [r.narration, path.join(voiceDir, String(
   await page.waitForFunction(() => document.querySelector('#freeImportMeta').textContent.length > 5, null, { timeout: 60000 });
   console.log('script:', await page.textContent('#freeImportMeta'));
 
-  const music = opt('music', 'auto');
+  const music = opt('music', 'none');
   await page.evaluate((o) => {
     const set = (id, v) => { const e = document.querySelector('#' + id); e.value = v; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); };
     const check = (id, v) => { const e = document.querySelector('#' + id); e.checked = v; e.dispatchEvent(new Event('change')); };
@@ -86,7 +86,7 @@ const wavFor = new Map(rows.map((r) => [r.narration, path.join(voiceDir, String(
     set('optWatermark', o.watermark);
     check('subOn', o.subs === 'on');
     set('musicMode', o.music === 'auto' ? 'auto' : o.music === 'none' ? 'none' : 'file');
-  }, { res: opt('res', '1080'), trailer: opt('trailer', '30'), style: opt('style', 'recap'), motion: opt('motion', '40'), watermark: opt('watermark', ''), subs: opt('subs', 'on'), music: music === 'auto' || music === 'none' ? music : 'file' });
+  }, { res: opt('res', '1080'), trailer: opt('trailer', '30'), style: opt('style', 'recap'), motion: opt('motion', '40'), watermark: opt('watermark', ''), subs: opt('subs', 'off'), music: music === 'auto' || music === 'none' ? music : 'file' });
   if (music !== 'auto' && music !== 'none') await page.setInputFiles('#musicInput', music);
 
   await page.evaluate(() => MSApp.runAi('voice'));

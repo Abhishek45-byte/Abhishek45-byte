@@ -381,7 +381,7 @@
       <div class="step" data-step="4">
         <section class="card">
           <h2><span class="num">4</span> Look</h2>
-          <label class="check"><input type="checkbox" id="subOn" checked /> <b>Subtitles</b> (the narration as captions)</label>
+          <label class="check"><input type="checkbox" id="subOn" /> <b>Subtitles</b> (the narration as captions)</label>
           <div class="row2 sub-opts">
             <div class="field">
               <label for="subStyle">Subtitle style</label>
@@ -427,9 +427,9 @@
           <div class="field">
             <label for="musicMode">Background music</label>
             <select id="musicMode">
+              <option value="none" selected>No music</option>
               <option value="auto">Automatic, matches the mood (copyright-free)</option>
               <option value="file">My own music file</option>
-              <option value="none">No music</option>
             </select>
           </div>
           <label class="drop small" id="musicDrop" hidden>

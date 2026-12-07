@@ -18,7 +18,7 @@ Taken from a breakdown of a successful channel's video of this exact manhwa: "A 
 - **Punch-ins:** a panel stays on screen while its sentences are read, often 6–12 s. Every ~3 s the framing jump-cuts to a new zoom (1.0 → 1.14 → 1.06 → 1.2), with a slow push-in between jumps. This keeps a long panel alive.
 - **Shot length:** median 5.9 s, middle 80% between 3.0 and 11.8 s. There were 446 picture changes in 50 min.
 - **Transitions:** mostly hard cuts. The hook has quick cuts.
-- **Text on screen:** the reference has no subtitles. We keep Hindi subtitles on (`--subs on`) because they help retention and mute viewing. Use `--subs off` for the exact reference look.
+- **Text on screen:** no subtitles (`--subs off`, the default), like the reference. Use `--subs on` only if the user asks for them.
 - **Text-only panels** (narration boxes, sound effects, credits, "Read at …" banners) are dropped. Their words go into the narration.
 
 ## 3. Narration (the most important part)
@@ -37,7 +37,7 @@ Taken from a breakdown of a successful channel's video of this exact manhwa: "A 
 ## 4. Sound
 
 - **Music:** a constant background bed under the whole video. The pauses measure about −24 dB against speech at about −20 dB, so the music sits only about 4–6 dB under the voice. Overall loudness is about −20 LUFS (we normalise to −14 LUFS for YouTube in `finish.sh`).
-- Music matches the mood: tense or epic in fights, soft in the sad backstory. Manhwa Studio's `--music auto` does this per panel.
+- **This channel uses no background music** (`--music none`, the default). If the user asks for music, `--music auto` matches it to the mood per panel: tense or epic in fights, soft in the sad backstory.
 - No sound effects are needed. The narration and music carry it.
 
 ## 5. Thumbnail and packaging
