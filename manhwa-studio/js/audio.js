@@ -298,10 +298,11 @@
    * Generator: yields [left, right, offsetSamples] of the final mix:
    * voice + ducked music (uploaded file or automatic soundtrack).
    */
-  MS.mixChunks = function* ({ voice, music, envelope, totalSec, chunk = 48000 }) {
+  MS.mixChunks = function* ({ voice, music, envelope, sfx, totalSec, chunk = 48000 }) {
     const sr = MS.SAMPLE_RATE;
     const total = Math.ceil(totalSec * sr);
     const V = voice ? voice.data : null;
+    const X = sfx ? sfx.data : null; // sound effects, mono
     const hop = Math.round(sr * FRAME);
     const k = 1 / 32768;
     const auto = music && music.type === 'auto' && music.sections.length ? music : null;
@@ -314,6 +315,7 @@
         const s = off + i;
         let l = 0, r = 0;
         if (V && s < V.length) l = r = V[s] * k;
+        if (X && s < X.length) { l += X[s] * k; r += X[s] * k; }
         if (file || auto) {
           const g = envelope ? envelope[Math.min(envelope.length - 1, Math.floor(s / hop))] : 0.3;
           if (file) {

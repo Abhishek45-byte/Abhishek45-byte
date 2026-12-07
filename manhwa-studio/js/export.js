@@ -101,7 +101,7 @@
     const { proj, W, H, fps, bitrate, audio, total, onProgress, signal } = opts;
     const vc = await pickVideoCodec(W, H, fps, bitrate);
     if (!vc) throw new Error('This browser cannot encode video. Use Chrome or Edge.');
-    const hasAudio = !!(audio && (audio.voice || audio.music));
+    const hasAudio = !!(audio && (audio.voice || audio.music || audio.sfx));
     const ac = hasAudio && typeof AudioEncoder !== 'undefined' ? await pickAudioCodec() : null;
 
     // where the file goes: straight to disk (save dialog), Blob pieces (long videos), or memory (short)
@@ -213,7 +213,7 @@
     const vstream = canvas.captureStream(fps);
     const tracks = [...vstream.getVideoTracks()];
     let actx = null, src = null;
-    if (audio && (audio.voice || audio.music)) {
+    if (audio && (audio.voice || audio.music || audio.sfx)) {
       actx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: MS.SAMPLE_RATE });
       const len = Math.ceil(total * MS.SAMPLE_RATE);
       const buf = actx.createBuffer(2, len, MS.SAMPLE_RATE);
