@@ -88,6 +88,10 @@
     $('aiVoice').disabled = !has || !state.scripted || !!state.aiTask;
     $('aiMeta').disabled = !has || !state.scripted || !!state.aiTask;
     $('ytUpload').disabled = !state.lastVideo || !!state.uploading;
+    const voiced = has && state.panels.some((p) => p.clip && p.clipText === p.narration);
+    $('earsCheck').disabled = !voiced || !!state.aiTask;
+    $('earsRedo').disabled = !voiced || !!state.aiTask || !state.panels.some((p) => p.voiceIssue);
+    $('reviewSheet').disabled = !has;
     if ($('readyList')) updateReady();
   }
 
@@ -244,6 +248,7 @@
     }
     P.forEach((p, i) => (p.dur = durs[i]));
     MS.layoutTimes(P);
+    rebuildSfx();
     rebuildEnvelope();
     refreshAutoMusic();
     refreshCaptions();
@@ -252,6 +257,116 @@
     updateCardTimes();
     updateTimeLabel();
     drawPreview();
+  }
+
+  /* ---------------- sound effects (Mirli) ---------------- */
+  function mirliSettings() {
+    return { mirliUrl: $('mirliUrl').value.trim() };
+  }
+  function rebuildSfx() {
+    if (state.sfx && state.sfx.url) URL.revokeObjectURL(state.sfx.url);
+    state.sfx = null;
+    if ($('sfxMode').value === 'off' || !state.panels.length) return;
+    const P = state.panels;
+    const end = P[P.length - 1].start + P[P.length - 1].dur;
+    const T = MS.buildSfxTrack(P, end, +$('optSfxVol').value / 100);
+    if (T) { T.url = URL.createObjectURL(T.file); state.sfx = T; }
+  }
+  function sfxMetaText(made) {
+    const ev = MS.sfxEvents(state.panels);
+    const have = ev.filter((e) => MS.sfxBank[e.kind] && MS.sfxBank[e.kind].length).length;
+    const missing = [...new Set(ev.filter((e) => !(MS.sfxBank[e.kind] && MS.sfxBank[e.kind].length)).map((e) => MS.SFX_KINDS[e.kind]))];
+    return `${made ? made + ' ' : ''}${have} sound effects in the video${missing.length ? `; not made yet: ${missing.join(', ')} (press Make sound effects)` : ''}.`;
+  }
+  async function makeSfx(fresh, signal, onProgress) {
+    const r = await MS.makeSfx(state.panels, mirliSettings(), { fresh, signal, onProgress });
+    rebuildSfx();
+    $('sfxMeta').textContent = (r.made ? `Mirli made ${r.made} new sound${r.made === 1 ? '' : 's'} (${r.model}). ` : '') + sfxMetaText();
+    return r;
+  }
+  async function sfxButton(fresh) {
+    if (state.aiTask) return;
+    if ($('sfxMode').value === 'off') { $('sfxMode').value = 'mirli'; $('sfxMode').dispatchEvent(new Event('change')); }
+    const ctrl = new AbortController();
+    state.aiTask = ctrl;
+    markSteps();
+    pause();
+    try {
+      await makeSfx(fresh, ctrl.signal, (f, t) => { $('sfxMeta').textContent = t; setStatus(t); });
+      setStatus('Sound effects ready. Press play to hear them.');
+    } catch (e) {
+      console.error(e);
+      $('sfxMeta').textContent = e.name === 'AbortError' ? 'Cancelled' : 'Sound effects failed: ' + e.message;
+    } finally {
+      state.aiTask = null;
+      markSteps();
+    }
+  }
+
+  /* ---------------- Ears ---------------- */
+  function earsSettings() {
+    return { ...mirliSettings(), ears: $('earsMode').value, earsUrl: $('earsUrl').value.trim(), language: $('aiLang').value };
+  }
+  function earsNote(r) {
+    if (!r.checked) return 'No voiced lines to check yet.';
+    const list = r.flagged.slice(0, 12).map((n) => `#${n} ${state.panels[n - 1].voiceIssue}`).join('; ');
+    const err = r.error ? ` (${$('earsMode').value === 'mirli' ? 'Mirli' : 'Ears server'} problem: ${String(r.error.message || r.error).replace(/[.\s]+$/, '')}${r.serverDown ? '; only the quick check was done' : ''})` : '';
+    return r.flagged.length
+      ? `Flagged ${r.flagged.length} of ${r.checked} lines: ${list}${r.flagged.length > 12 ? '…' : ''}. Press Remake flagged lines.${err}`
+      : `All ${r.checked} lines sound right.${err}`;
+  }
+  async function runEars(signal, onProgress) {
+    const r = await MS.checkVoices(state.panels, earsSettings(), onProgress, signal);
+    $('earsMeta').textContent = earsNote(r);
+    renderPanels(true);
+    return r;
+  }
+  async function earsButton() {
+    if (state.aiTask) return;
+    const ctrl = new AbortController();
+    state.aiTask = ctrl;
+    markSteps();
+    pause();
+    try {
+      await runEars(ctrl.signal, (f, t) => { $('earsMeta').textContent = t; setStatus(t); });
+    } catch (e) {
+      $('earsMeta').textContent = e.name === 'AbortError' ? 'Cancelled' : 'Ears failed: ' + e.message;
+    } finally {
+      state.aiTask = null;
+      markSteps();
+    }
+  }
+  async function earsRedo() {
+    const n = MS.dropFlaggedClips(state.panels);
+    if (!n) { $('earsMeta').textContent = 'No flagged lines to remake (lines you recorded yourself are never remade).'; return; }
+    $('earsMeta').textContent = `Remaking ${n} line${n === 1 ? '' : 's'}…`;
+    await runAi('voice', { recheck: true });
+  }
+
+  /* ---------------- review by Claude (watch skill) ---------------- */
+  function downloadJson(obj, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  async function applyReview(file) {
+    try {
+      const r = MS.applyFixes(state.panels, await file.text());
+      MS.clearPanelCache();
+      if (r.narrationChanged || r.removed) state.aiDirty = true;
+      applyTiming();
+      renderPanels();
+      markSteps();
+      const voiceNote = r.narrationChanged && state.voice && state.voice.ai ? ' Narration changed: press Make voiceover (Voice step) to re-voice only those panels, then export again.' : r.applied ? ' Export again to get the fixed video.' : '';
+      $('reviewMeta').textContent = `${r.summary ? r.summary + ' — ' : ''}Applied ${r.applied} fix${r.applied === 1 ? '' : 'es'}${r.removed ? `, removed ${r.removed} panel${r.removed === 1 ? '' : 's'}` : ''}.${voiceNote}${r.skipped.length ? ' Skipped: ' + r.skipped.slice(0, 5).join('; ') + '.' : ''}${r.notes.length ? ' Notes: ' + r.notes.slice(0, 6).join(' ') : ''}`;
+      setStatus('Review fixes applied');
+    } catch (e) {
+      $('reviewMeta').textContent = 'Could not read that fix list: ' + e.message;
+    }
   }
 
   /* ---------------- music ---------------- */
@@ -327,7 +442,7 @@
     state.panels.slice(from, to).forEach((p, k) => {
       const i = from + k;
       const card = document.createElement('div');
-      card.className = 'pcard';
+      card.className = 'pcard' + (p.voiceIssue ? ' ear-flag' : '');
       card.dataset.id = p.id;
       card.innerHTML = `
         <div class="pthumb" title="Preview this panel">
@@ -335,12 +450,13 @@
           <span class="ptime"></span>
         </div>
         <div class="pbody">
-          <label>Narration ${p.clip && p.clipText === p.narration ? '<span class="voiced">voiced</span>' : ''}
+          <label>Narration ${p.clip && p.clipText === p.narration ? '<span class="voiced">voiced</span>' : ''}${p.voiceIssue ? ` <span class="ear-bad" title="${esc(p.heard ? 'Heard: ' + p.heard : '')}">👂 ${esc(p.voiceIssue)}</span>` : ''}
             <textarea data-k="narration" placeholder="AI writes this, or type your own">${esc(p.narration || '')}</textarea></label>
           <label>Camera ${p.locked ? '' : '<span class="auto-tag">auto</span>'}
             <select data-k="motion">${optionsHtml(MS.MOTIONS, p.motion)}</select></label>
           <label>Filter <select data-k="filter">${optionsHtml(MS.FILTERS, p.filter)}</select></label>
           <label>Transition in <select data-k="transition">${optionsHtml(MS.TRANSITIONS, p.transition)}</select></label>
+          <label>Sound effect <select data-k="sfx">${optionsHtml(MS.SFX_KINDS, p.sfx || 'auto')}</select></label>
           <label>Time weight <input type="number" data-k="weight" min="0.1" max="10" step="0.1" value="${p.weight}" /></label>
           <div class="pbtns">
             <button type="button" data-a="merge" title="Merge with next panel"${i === state.panels.length - 1 ? ' disabled' : ''}>Merge ↓</button>
@@ -353,6 +469,7 @@
       card.querySelectorAll('select').forEach((sel) =>
         sel.addEventListener('change', () => {
           p[sel.dataset.k] = sel.value;
+          if (sel.dataset.k === 'sfx') { rebuildSfx(); scheduleSave(); seek(p.start + 0.05, true); if (p.sfx !== 'none' && !MS.sfxBank[p.sfx === 'auto' ? MS.autoSfxOf(p) : p.sfx]) $('sfxMeta').textContent = sfxMetaText(); return; }
           p.locked = true;
           const tag = card.querySelector('.auto-tag');
           if (tag) tag.remove();
@@ -414,7 +531,7 @@
     } else if (a === 'split') {
       const [a1, b1] = MS.splitPanel(state.strip, state.an, P[i]);
       const p1 = makePanel(a1), p2 = makePanel(b1);
-      for (const k of ['motion', 'filter', 'transition', 'mood']) { p1[k] = P[i][k]; p2[k] = P[i][k]; }
+      for (const k of ['motion', 'filter', 'transition', 'mood', 'sfx']) { p1[k] = P[i][k]; p2[k] = P[i][k]; }
       Object.assign(p1, { narration: P[i].narration, clip: P[i].clip, clipText: P[i].clipText });
       p2.transition = 'fade';
       p1.weight = p2.weight = Math.max(0.5, Math.round((P[i].weight / 2) * 100) / 100);
@@ -491,14 +608,19 @@
       body: $('ttsBody').value,
       localVoice: $('localVoice').value,
       localSpeed: $('localSpeed').value,
+      ...mirliSettings(),
     };
   }
   function ttsHelp() {
     const v = $('ttsProvider').value;
     document.body.classList.toggle('tts-custom', v === 'custom');
     document.body.classList.toggle('tts-local', v === 'local');
+    document.body.classList.toggle('tts-mirli', v === 'mirli');
+    if (v === 'mirli') $('mirliBox').open = true;
     document.body.classList.toggle('tts-clonable', v === 'elevenlabs' || v === 'cartesia');
-    $('ttsHelp').textContent = v === 'local'
+    $('ttsHelp').textContent = v === 'mirli'
+      ? 'Free, on your computer. Voice = a voice from Mirli\'s Voice Lab (your clone) or "default". Press ⟳ Load my Mirli voices to pick one. Set up the address below (🎛 Mirli on this computer).'
+      : v === 'local'
       ? 'Free and works without any server or key. It runs on this computer: the first time it downloads the voice (about 80 MB, kept for next time). Hinglish written in English letters is read in Hindi. Not your own voice: for that use your voice clone server or ElevenLabs.'
       : v === 'custom'
       ? 'In a Kaggle cell (Internet on) run the 2 lines from the README (wget voice_server.py, then %run -i voice_server.py). Paste here ONLY the link it prints, ending in .trycloudflare.com/tts.'
@@ -573,7 +695,7 @@
       }
       if ((kind === 'voice' || kind === 'all' || kind === 'voice+meta') && hasScript()) {
         let t = ttsSettings();
-        const voiceSet = t.provider === 'local' ? true : t.provider === 'custom' ? !!t.url && !/xxxx|github\.io|\.py(\?|$)/.test(t.url) : !!t.key;
+        const voiceSet = t.provider === 'local' || t.provider === 'mirli' ? true : t.provider === 'custom' ? !!t.url && !/xxxx|github\.io|\.py(\?|$)/.test(t.url) : !!t.key;
         const free = () => ({ ...t, provider: 'local' });
         if (!voiceSet) {
           if (kind === 'voice' && !one) { aiProgress(0, 'Set up your voice first (Voice step), or choose "Free voice in the browser".'); return; }
@@ -596,10 +718,33 @@
           } catch (e) {
             // your server / key failed completely: fall back to the free voice so the video still talks
             if (!one || t.provider === 'local' || (e && e.name === 'AbortError')) throw e;
-            notes.push(`${t.provider === 'custom' ? 'your voice server' : 'the voice service'} failed (${String((e && e.message) || e).replace(/[.\s]+$/, '')}), so the free browser voice was used`);
+            notes.push(`${t.provider === 'custom' ? 'your voice server' : t.provider === 'mirli' ? 'Mirli' : 'the voice service'} failed (${String((e && e.message) || e).replace(/[.\s]+$/, '')}), so the free browser voice was used`);
             t = free();
             await voiceIt();
           }
+        });
+        // Ears: listen to every line, remake the bad ones once, then listen to those again
+        if ((one && $('optEars').checked) || opts.recheck) {
+          await step('Ears', async () => {
+            const onP = (f, text) => aiProgress(f, text);
+            let r = opts.recheck ? null : await runEars(ctrl.signal, onP);
+            if (r && r.flagged.length) {
+              MS.dropFlaggedClips(P);
+              const v = await MS.voiceAllPanels(P, t, (d, n, text) => aiProgress(d / Math.max(1, n), 'Remaking flagged lines: ' + text), ctrl.signal);
+              state.aiDirty = true;
+              applyTiming();
+              if (v.failed.length) notes.push(`remaking failed on ${v.failed.length} line(s)`);
+            }
+            if (!r || r.flagged.length) {
+              r = await runEars(ctrl.signal, onP);
+              if (r.flagged.length) notes.push(`Ears still flags ${r.flagged.length} line(s): ${r.flagged.slice(0, 8).map((n) => '#' + n).join(', ')} (see Voice step → Ears)`);
+            }
+          });
+        }
+      }
+      if (one && $('sfxMode').value === 'mirli' && P.length) {
+        await step('Sound effects', async () => {
+          await makeSfx(false, ctrl.signal, (f, text) => aiProgress(f, text));
         });
       }
       if (kind === 'all' || kind === 'meta' || kind === 'voice+meta') {
@@ -779,15 +924,17 @@
     });
     const t = ttsSettings();
     const badUrl = t.provider === 'custom' && /xxxx|github\.io|\.py(\?|$)/.test(t.url);
-    const voiceOk = t.provider === 'local' ? true : t.provider === 'custom' ? !!t.url && !badUrl : !!t.key;
-    const voiceName = { local: 'free browser voice', custom: 'your voice clone server', elevenlabs: 'ElevenLabs', cartesia: 'Cartesia', openai: 'OpenAI' }[t.provider];
+    const voiceOk = t.provider === 'local' || t.provider === 'mirli' ? true : t.provider === 'custom' ? !!t.url && !badUrl : !!t.key;
+    const voiceName = { local: 'free browser voice', mirli: 'Mirli on this computer', custom: 'your voice clone server', elevenlabs: 'ElevenLabs', cartesia: 'Cartesia', openai: 'OpenAI' }[t.provider];
     items.push({
       ok: voiceOk,
       soft: true,
       text: voiceOk ? `Voice: ${voiceName}${t.provider !== 'custom' && t.provider !== 'local' && t.voice ? ' (voice ' + t.voice.slice(0, 10) + '…)' : ''}` : badUrl ? 'Voice: the server URL is wrong (paste the https://….trycloudflare.com/tts link your Kaggle notebook printed). Until then the free browser voice is used' : `Voice: ${voiceName} not set up, so the free browser voice is used (Voice step)`,
       step: 3,
     });
-    if (t.provider !== 'custom' && t.provider !== 'local' && voiceOk && !t.voice) items.push({ ok: false, soft: true, text: 'Tip: clone your voice (Voice step → 🧬 Clone my voice) to use it instead of a stock voice', step: 3 });
+    if ($('optEars').checked) items.push({ ok: true, text: `Ears: ${$('earsMode').selectedOptions[0].textContent.split(' (')[0]} checks every line`, step: 3 });
+    if ($('sfxMode').value === 'mirli') items.push({ ok: true, text: 'Sound effects: made by Mirli (Style step)', step: 4 });
+    if (t.provider !== 'custom' && t.provider !== 'local' && t.provider !== 'mirli' && voiceOk && !t.voice) items.push({ ok: false, soft: true, text: 'Tip: clone your voice (Voice step → 🧬 Clone my voice) to use it instead of a stock voice', step: 3 });
     const tl = targetSeconds();
     items.push({ ok: true, text: tl ? `Video length: ${fmt(tl)}` : 'Video length: as long as the voice (set one in Voice step → Timing)', step: 3 });
     return items;
@@ -932,6 +1079,7 @@
   const voiceEl = new Audio();
   const musicEl = new Audio();
   musicEl.loop = true;
+  const sfxEl = new Audio();
   const autoPlayer = new MS.AutoMusicPlayer();
 
   function sizePreview() {
@@ -995,6 +1143,12 @@
         if (voiceEl.paused) voiceEl.play().catch(() => {});
       }
     }
+    const X = state.sfx;
+    if (X && state.time < X.duration) {
+      if (sfxEl.src !== X.url) { sfxEl.src = X.url; force = true; }
+      if (force || Math.abs(sfxEl.currentTime - state.time) > 0.25) sfxEl.currentTime = state.time;
+      if (sfxEl.paused) sfxEl.play().catch(() => {});
+    } else if (!sfxEl.paused) sfxEl.pause();
     const f = Math.floor(state.time / MS.FRAME);
     const vol = state.env ? Math.min(1, state.env[Math.min(state.env.length - 1, f)]) : 0.25;
     const m = currentMusic();
@@ -1038,6 +1192,7 @@
     state.playing = false;
     voiceEl.pause();
     musicEl.pause();
+    sfxEl.pause();
     autoPlayer.stop();
     $('playIcon').setAttribute('d', 'M8 5v14l11-7z');
   }
@@ -1098,8 +1253,10 @@
     };
     if (musicMode() === 'auto' && !state.autoMusic) { musicSeq++; state.autoMusic = await MS.buildAutoMusic(state.panels); }
     const music = currentMusic();
+    rebuildSfx();
     const audio = {
       voice: state.voice,
+      sfx: state.sfx,
       music,
       envelope: music ? MS.duckEnvelope(state.voice ? state.pa : null, Math.ceil((dur + 2) / MS.FRAME), +$('optMusicVol').value / 100) : null,
     };
@@ -1262,7 +1419,7 @@
       panels: state.panels.map((p) => ({
         y0: p.y0, y1: p.y1, x0: p.x0, x1: p.x1,
         motion: p.motion, filter: p.filter, transition: p.transition, weight: p.weight,
-        locked: !!p.locked, narration: p.narration || '', mood: p.mood || null,
+        locked: !!p.locked, narration: p.narration || '', mood: p.mood || null, sfx: p.sfx || 'auto',
       })),
       yt: { title: $('ytTitle').value, desc: $('ytDesc').value, tags: $('ytTags').value },
     };
@@ -1288,7 +1445,7 @@
       const p = makePanel(sp);
       Object.assign(p, {
         motion: sp.motion, filter: sp.filter, transition: sp.transition, weight: sp.weight,
-        locked: sp.locked, narration: sp.narration, mood: sp.mood,
+        locked: sp.locked, narration: sp.narration, mood: sp.mood, sfx: sp.sfx || 'auto',
       });
       state.panels.push(p);
     }
@@ -1324,6 +1481,7 @@
   bindRange('optPausePri', (v) => v + '%', () => state.voice && applyTiming());
   bindRange('optBase', (v) => v + 's', () => !state.voice && applyTiming());
   bindRange('optMusicVol', (v) => v + '%', rebuildEnvelope);
+  bindRange('optSfxVol', (v) => v + '%', () => { rebuildSfx(); if (state.playing) syncAudioEls(true); });
   bindRange('optMinDur', (v) => v + ' s', () => { state.aiDirty = true; applyTiming(); });
   $('optTarget').addEventListener('change', () => { state.aiDirty = true; applyTiming(); store.set('optTarget', $('optTarget').value); });
   if (store.get('optTarget')) $('optTarget').value = store.get('optTarget');
@@ -1406,6 +1564,53 @@
   $('aiMeta').addEventListener('click', () => runAi('meta'));
   $('aiCancel').addEventListener('click', () => state.aiTask && state.aiTask.abort());
   $('ttsProvider').addEventListener('change', ttsHelp);
+  // ---- Mirli ----
+  $('mirliCheck').addEventListener('click', async () => {
+    $('mirliMeta').textContent = 'Checking…';
+    try {
+      const cfg = mirliSettings();
+      const voices = await MS.mirliVoices(cfg);
+      let sfx = '';
+      try { sfx = 'sound effects: ' + (await MS.mirliSfxModel(cfg)).name; } catch (e) { sfx = e.message; }
+      let asr = '';
+      try {
+        const m = await (await MS.mirliFetch(cfg, '/v1/models')).json();
+        const a = (m.data || []).filter((x) => x.task === 'transcription');
+        asr = a.length ? `speech-to-text for Ears: ${a[0].name || a[0].id}` : 'no speech-to-text model (needed only for Ears → Mirli)';
+      } catch (e) { asr = ''; }
+      $('mirliMeta').textContent = `Mirli is running. Voices: ${voices.length ? voices.map((v) => v.name).slice(0, 6).join(', ') : 'none ready (download a voice model)'}; ${sfx}${asr ? '; ' + asr : ''}.`;
+    } catch (e) {
+      $('mirliMeta').textContent = e.message;
+    }
+  });
+  $('mirliVoices').addEventListener('click', async () => {
+    $('ttsHelp').textContent = 'Asking Mirli for your voices…';
+    try {
+      const voices = await MS.mirliVoices(mirliSettings());
+      $('mirliVoiceList').innerHTML = voices.map((v) => `<option value="${esc(v.name || v.id)}">${esc(`${v.kind === 'clone' ? 'Your clone' : v.kind || 'voice'} · ${v.model || ''}`)}</option>`).join('');
+      const clone = voices.find((v) => v.kind === 'clone');
+      if (!$('ttsVoice').value && clone) { $('ttsVoice').value = clone.name; $('ttsVoice').dispatchEvent(new Event('change')); }
+      $('ttsHelp').textContent = voices.length
+        ? `Mirli has ${voices.length} voice${voices.length === 1 ? '' : 's'}: ${voices.map((v) => v.name + (v.kind === 'clone' ? ' (clone)' : '')).slice(0, 8).join(', ')}. Click the Voice box to pick one.`
+        : 'Mirli has no voice ready. Download a speech model in Mirli, or clone your voice in its Voice Lab.';
+    } catch (e) {
+      $('ttsHelp').textContent = e.message;
+    }
+  });
+  $('mirliTest').addEventListener('click', () => $('ttsTest').click());
+  // ---- sound effects / ears / review ----
+  $('sfxMake').addEventListener('click', () => sfxButton(false));
+  $('sfxRedo').addEventListener('click', () => sfxButton(true));
+  $('sfxMode').addEventListener('change', () => { rebuildSfx(); $('sfxMeta').textContent = $('sfxMode').value === 'off' ? '' : sfxMetaText(); updateReady(); });
+  $('earsMode').addEventListener('change', () => document.body.classList.toggle('ears-qwen', $('earsMode').value === 'qwen'));
+  $('earsCheck').addEventListener('click', earsButton);
+  $('earsRedo').addEventListener('click', earsRedo);
+  $('optEars').addEventListener('change', updateReady);
+  $('reviewSheet').addEventListener('click', () => {
+    downloadJson(MS.timingSheet(state.panels, { title: $('ytTitle').value || '', language: $('aiLang').value, format: $('optFormat').value }), 'manhwa-timing.json');
+    $('reviewMeta').textContent = 'Timing sheet saved. Put it in the same folder as the exported video, then run /manhwa-review in Claude Code.';
+  });
+  $('reviewFixes').addEventListener('change', (e) => { if (e.target.files[0]) applyReview(e.target.files[0]); e.target.value = ''; });
   // ---- clone my voice ----
   let cloneSample = null, cloneRec = null;
   const cloneReady = () => { $('cloneGo').disabled = !(cloneSample && $('cloneOk').checked); };
@@ -1525,7 +1730,7 @@
       $('compatHelp').textContent = 'Test failed: ' + e.message;
     }
   });
-  ['aiMode', 'aiKey', 'compatBase', 'compatKey', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'optTarget'].forEach((id) => $(id).addEventListener('input', updateReady));
+  ['aiMode', 'aiKey', 'compatBase', 'compatKey', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'optTarget', 'earsMode'].forEach((id) => $(id).addEventListener('input', updateReady));
   $('myScriptApply').addEventListener('click', useMyScript);
   $('myScriptFile').addEventListener('change', async (e) => {
     const f = e.target.files[0];
@@ -1536,7 +1741,7 @@
   });
   ttsHelp();
   // remember settings in this browser only
-  ['compatPreset', 'compatBase', 'compatKey', 'compatModel', 'optBest', 'optComedy', 'autoExport', 'autoRun', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'localVoice', 'localSpeed', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
+  ['compatPreset', 'compatBase', 'compatKey', 'compatModel', 'optBest', 'optComedy', 'autoExport', 'autoRun', 'subOn', 'subStyle', 'subSize', 'optMotion', 'optMinDur', 'optBase', 'optMusicVol', 'aiMode', 'aiKey', 'aiLang', 'aiStyle', 'aiSeries', 'ttsProvider', 'localVoice', 'localSpeed', 'ttsKey', 'ttsVoice', 'ttsUrl', 'ttsBody', 'mirliUrl', 'earsMode', 'earsUrl', 'optEars', 'sfxMode', 'optSfxVol', 'ytClientId', 'musicMode', 'optFormat', 'optRes'].forEach((id) => {
     const el = $(id);
     const isBox = el.type === 'checkbox';
     const v = store.get(id);
@@ -1547,6 +1752,8 @@
     el.addEventListener('change', () => store.set(id, isBox ? (el.checked ? '1' : '0') : el.value));
   });
   ttsHelp();
+  document.body.classList.toggle('ears-qwen', $('earsMode').value === 'qwen');
+  MS.loadSfxBank().then(() => { if (state.panels.length) { rebuildSfx(); if ($('sfxMode').value !== 'off') $('sfxMeta').textContent = sfxMetaText(); } });
   if (!['free', 'api', 'compat'].includes($('aiMode').value)) $('aiMode').value = 'compat';
   if (store.get('aiMode') == null && $('aiKey').value) $('aiMode').value = 'api';
   if (!$('compatBase').value) { const pr = MS.COMPAT_PRESETS[$('compatPreset').value]; $('compatBase').value = pr.base; $('compatModel').value = pr.model; }
@@ -1582,5 +1789,5 @@
   markSteps();
 
   // for debugging / automation
-  window.MSApp = { state, proj, detect, applyTiming, loadChapter, loadVoice, loadMusic, seek, doExport, runAi, uploadVideo };
+  window.MSApp = { state, proj, rebuildSfx, runEars, applyReview, detect, applyTiming, loadChapter, loadVoice, loadMusic, seek, doExport, runAi, uploadVideo };
 })();
