@@ -1,0 +1,76 @@
+name: YouTube manga agent
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # every day 06:17 UTC (11:47 IST); the video goes public at publish_hour
+  workflow_dispatch:
+    inputs:
+      privacy:
+        description: "private, unlisted, public or schedule"
+        default: "private"
+      format:
+        description: "review (one manga) or top (countdown)"
+        default: "review"
+
+permissions:
+  contents: write
+
+concurrency: youtube-agent
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: youtube-agent
+    env:
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secrets
+        id: check
+        run: |
+          if [ -z "$YT_REFRESH_TOKEN" ] || [ -z "$LLM_API_KEY" ]; then
+            echo "::notice::Add the LLM_API_KEY and YT_* secrets (see youtube-agent/README.md). Skipping."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.ok == 'true'
+        with:
+          python-version: "3.12"
+      - name: Install
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core fonts-noto-core
+          pip install -q -r requirements.txt
+      - name: Update channel stats
+        if: steps.check.outputs.ok == 'true'
+        continue-on-error: true
+        run: python agent.py stats
+      - name: Make and upload a video
+        if: steps.check.outputs.ok == 'true'
+        run: >
+          python agent.py run --upload
+          --privacy "${{ github.event.inputs.privacy || vars.AGENT_PRIVACY || 'private' }}"
+          --format "${{ github.event.inputs.format || 'review' }}"
+      - name: Keep the video files for 7 days
+        if: always() && steps.check.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ github.run_id }}
+          path: youtube-agent/output/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Save history
+        if: always() && steps.check.outputs.ok == 'true'
+        run: |
+          git config user.name "youtube-agent"
+          git config user.email "youtube-agent@users.noreply.github.com"
+          git add state/
+          git diff --cached --quiet || (git commit -m "Agent: update history and channel report" && git push)

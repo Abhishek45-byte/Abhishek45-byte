@@ -1,0 +1,28 @@
+{
+  "channel_name": "Manga Colors",
+  "language": "english",
+  "voice": "",
+  "voice_rate": "+4%",
+  "format": "review",
+  "top_n": 5,
+  "required_tags": [
+    "Full Color"
+  ],
+  "min_anilist_score": 81,
+  "min_mal_score": 8.0,
+  "min_popularity": 3000,
+  "countries": [],
+  "target_minutes": 6,
+  "make_short": true,
+  "music_dir": "music",
+  "music_volume": 0.07,
+  "privacy": "private",
+  "publish_hour": 18,
+  "timezone": "Asia/Kolkata",
+  "category_id": "24",
+  "playlist_title": "Full Color Manga Reviews",
+  "contains_synthetic_media": false,
+  "post_comment": true,
+  "llm_base_url": "https://openrouter.ai/api/v1",
+  "llm_model": "anthropic/claude-sonnet-5.5"
+}
