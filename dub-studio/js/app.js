@@ -121,13 +121,17 @@
   MS.onCompatBase = (b) => { $('aiBase').value = b; ls.set('ds.aiBase', b); };
 
   /* ---------------- state ---------------- */
-  const st = { file: null, url: '', audio: null, dur: 0, segs: [], busy: false, ctrl: null, mixKey: '', mix: null, plan: null };
+  const st = { file: null, url: '', audio: null, dur: 0, segs: [], busy: false, ctrl: null, mixKey: '', mix: null, plan: null,
+    longOnly: false, part: null, idx: null, dir: null, srtAll: null };
+  // the browser can hold about this much video at once; longer videos are done in parts
+  const LONG_SHOW = 40 * 60, LONG_ONLY = 90 * 60, LONG_BYTES = 1.5e9;
+  const hms = (s) => { s = Math.round(Math.max(0, s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m}:${String(s % 60).padStart(2, '0')}`; };
   const projKey = () => (st.file ? 'ds.p.' + st.file.name + '|' + st.file.size : '');
   let saveT = 0;
   function saveProject() {
     clearTimeout(saveT);
     saveT = setTimeout(() => {
-      if (!st.file) return;
+      if (!st.file || st.part || st.longOnly) return; // long videos: lines are saved in the parts folder
       ls.set(projKey(), JSON.stringify(st.segs.map((s) => ({ start: s.start, end: s.end, text: s.text, dub: s.dub || '', skip: !!s.skip }))));
     }, 400);
   }
@@ -176,7 +180,7 @@
     if (!f) return;
     stopPreview();
     if (st.url) URL.revokeObjectURL(st.url);
-    Object.assign(st, { file: f, url: URL.createObjectURL(f), audio: null, segs: [], mix: null, mixKey: '', plan: null });
+    Object.assign(st, { file: f, url: URL.createObjectURL(f), audio: null, segs: [], mix: null, mixKey: '', plan: null, longOnly: false, part: null, idx: null, dir: null, srtAll: null });
     const v = $('srcVideo');
     v.src = st.url;
     v.hidden = false;
@@ -190,6 +194,15 @@
       const cv = $('preview');
       DS.drawFrame(cv.getContext('2d'), v, v.videoWidth, v.videoHeight, 0, { W: cv.width, H: cv.height, fit: $('fit').value });
     }, { once: true });
+    // long videos: never load the whole sound; work in parts
+    st.longOnly = st.dur > LONG_ONLY || f.size > LONG_BYTES;
+    showLong();
+    if (st.longOnly) {
+      say(`This video is long (${hms(st.dur)}). Use "Long video: work in parts" below the player.`);
+      renderLines();
+      updateButtons();
+      return;
+    }
     // lines saved for this video earlier
     try {
       const saved = JSON.parse(ls.get(projKey()) || 'null');
@@ -216,7 +229,11 @@
     saveProject();
   }
 
+  function noWhole() {
+    if (st.longOnly && !st.part) throw new Error('This video is too long to work on in one go. Use "Long video: work in parts" (step 1).');
+  }
   async function needAudio() {
+    noWhole();
     if (!st.audio) {
       st.audio = await DS.decodeAudio(st.file);
       if (!st.audio) throw new Error('This video has no sound this browser can read.');
@@ -293,6 +310,12 @@
 
   async function findWords(signal) {
     const mode = $('asr').value;
+    if (mode === 'srt' && st.part) {
+      if (!st.srtAll) throw new Error('Upload your .srt first (step 2).');
+      const { t0, t1 } = st.part;
+      setSegs(st.srtAll.filter((s) => s.start >= t0 && s.start < t1).map((s) => ({ start: s.start - t0, end: Math.min(s.end, t1) - t0, text: s.text })));
+      return;
+    }
     if (mode === 'srt') {
       if (!st.segs.length) throw new Error('Upload your .srt first (step 2).');
       return;
@@ -308,12 +331,13 @@
     setSegs(out);
     msg('asrMsg', `${st.segs.length} lines found. Check them below.`, 'good');
   }
-  $('transcribe').addEventListener('click', () => quiet(run('Finding the words…', findWords)));
+  $('transcribe').addEventListener('click', () => quiet(run('Finding the words…', async (sg) => { noWhole(); await findWords(sg); }).catch((e) => { if (e.name !== 'AbortError') msg('asrMsg', e.message, 'err'); })));
   $('srtFile').addEventListener('change', async () => {
     const f = $('srtFile').files[0];
     if (!f) return;
     const list = DS.parseSrt(await f.text());
     if (!list.length) return msg('asrMsg', 'No subtitle lines found in that file.', 'err');
+    if (st.longOnly || st.part) { st.srtAll = list; msg('asrMsg', `${list.length} lines loaded from ${f.name}. Long video: each part uses its own lines.`, 'good'); return; }
     setSegs(list);
     msg('asrMsg', `${list.length} lines loaded from ${f.name}.`, 'good');
     updateButtons();
@@ -718,6 +742,7 @@
     if (st.busy) return;
     say('Preparing the preview…');
     await new Promise((r) => setTimeout(r, 20));
+    try { noWhole(); } catch (e) { say(e.message); return; }
     if (!st.audio) st.audio = await DS.decodeAudio(st.file);
     const plan = planNow();
     const mix = soundNow(plan);
@@ -755,15 +780,16 @@
   });
 
   /* ---------------- export ---------------- */
-  async function exportVideo(signal) {
+  async function exportVideo(signal, out = {}) {
     if (!DS.canExport()) throw new Error('This browser cannot make MP4 files. Use Chrome or Edge on a computer.');
+    noWhole();
     if (!st.audio) st.audio = await DS.decodeAudio(st.file);
     if (doDub() && !st.segs.some((s) => s.clip)) throw new Error('No dub voice yet. Make the dub voice (step 4) first, or untick "Dub it".');
     const plan = planNow();
     msg('exportMsg', 'Mixing the sound…');
     await new Promise((r) => setTimeout(r, 20));
     const mix = soundNow(plan);
-    const frames = await DS.openFrames(st.file, st.url);
+    const frames = st.part ? await DS.partFrames(st.file, st.idx, st.part.t0, st.part.t1) : await DS.openFrames(st.file, st.url);
     try {
       const { W, H } = outSize(frames.width, frames.height);
       const fps = [24, 25, 30, 50, 60].reduce((a, b) => (Math.abs(b - frames.fps) < Math.abs(a - frames.fps) ? b : a), 30);
@@ -772,8 +798,10 @@
         frames, plan, audio: st.audio || st.segs.some((s) => s.clip) ? mix : null, W, H, fps,
         look: lookFn(plan, W, H),
         signal,
+        fileHandle: out.fileHandle,
         onProgress: (f, t) => { bar(f); msg('exportMsg', t); },
       });
+      if (out.fileHandle) { msg('exportMsg', `Part saved: ${W}×${H}, ${fps} fps, ${fmt(plan.total)}.`, 'good'); return { plan, W, H, fps }; }
       const url = URL.createObjectURL(blob);
       const name = st.file.name.replace(/\.[^.]+$/, '') + (doDub() ? '-dub-' + $('tgtLang').value : '-edit') + '.mp4';
       $('outVideo').src = url; $('outVideo').hidden = false;
@@ -791,6 +819,7 @@
   const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
   const base = () => (st.file ? st.file.name.replace(/\.[^.]+$/, '') : 'video');
   $('dlAudio').addEventListener('click', async () => {
+    try { noWhole(); } catch (e) { say(e.message); return; }
     if (!st.audio) st.audio = await DS.decodeAudio(st.file);
     const mix = soundNow(planNow());
     download(new Blob([DS.wav([mix.L, mix.R])], { type: 'audio/wav' }), base() + (doDub() ? '-dub.wav' : '-edit.wav'));
@@ -803,6 +832,7 @@
 
   /* ---------------- ⚡ everything ---------------- */
   $('oneClick').addEventListener('click', () => quiet(run('Working…', async (signal) => {
+    noWhole();
     const steps = [];
     const asr = $('asr').value;
     const needWords = !st.segs.length || (doDub() && !st.segs.some((s) => s.text));
@@ -820,6 +850,161 @@
     }
     msg('oneMsg', '✓ All done. Check the lines, fix any, and export again if needed.', 'good');
   }).catch((e) => { if (e.name !== 'AbortError') msg('oneMsg', '⚠ ' + e.message, 'err'); })));
+
+  /* ---------------- long video: in parts ---------------- */
+  const pad = (k) => String(k + 1).padStart(3, '0');
+  let prog = null; // { file, size, duration, partLen, cuts: [0, …, end], done: [] }
+  function showLong() {
+    const show = !!st.file && (st.dur > LONG_SHOW || st.longOnly);
+    $('longCard').hidden = !show;
+    if (!show) return;
+    $('longIntro').textContent = (st.longOnly
+      ? `This video is ${hms(st.dur)} long: too long for the browser to work on in one go. `
+      : `This video is ${hms(st.dur)} long. You can work on it in one go, or in parts (safer on a normal computer). `) +
+      'Each part is dubbed and edited with your settings below, then saved as an MP4 in a folder you choose. At the end the parts are joined into one MP4, without re-encoding. You can stop at any time and continue later: choose the same video and the same folder. Chrome or Edge on a computer, MP4 or MOV.';
+    renderParts();
+  }
+  function renderParts() {
+    const ol = $('longParts');
+    if (!prog) { ol.innerHTML = ''; $('longJoin').disabled = true; return; }
+    const n = prog.cuts.length - 1;
+    ol.innerHTML = '';
+    for (let k = 0; k < n; k++) {
+      const li = document.createElement('li');
+      const now = st.part && st.part.k === k;
+      li.className = prog.done[k] ? 'done' : now ? 'now' : prog.err && prog.err[k] ? 'bad' : '';
+      li.textContent = `${hms(prog.cuts[k])} – ${hms(prog.cuts[k + 1])} ${prog.done[k] ? '✓' : now ? '…' : prog.err && prog.err[k] ? '⚠' : ''}`;
+      if (prog.err && prog.err[k] && !prog.done[k]) li.title = prog.err[k];
+      ol.appendChild(li);
+    }
+    $('longJoin').disabled = st.busy || prog.done.filter(Boolean).length < n;
+  }
+  async function readJson(name) {
+    try { return JSON.parse(await (await (await st.dir.getFileHandle(name)).getFile()).text()); } catch (e) { return null; }
+  }
+  async function writeJson(name, data) {
+    const w = await (await st.dir.getFileHandle(name, { create: true })).createWritable();
+    await w.write(JSON.stringify(data));
+    await w.close();
+  }
+  const segsOut = () => st.segs.map((s) => ({ start: s.start, end: s.end, text: s.text, dub: s.dub || '', skip: !!s.skip }));
+
+  async function longRun(signal) {
+    if (!st.dir) throw new Error('Choose a folder first.');
+    msg('longMsg', 'Reading the video index…');
+    st.idx = st.idx || await DS.mp4Index(st.file);
+    const len = +$('longLen').value;
+    prog = await readJson('dub-progress.json');
+    if (!prog || prog.file !== st.file.name || prog.size !== st.file.size) {
+      // cut at quiet moments, about every part length
+      const cuts = [0];
+      while (st.idx.duration - cuts[cuts.length - 1] > len * 1.3) {
+        if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        const at = await DS.quietCut(st.file, st.idx, cuts[cuts.length - 1] + len, 30);
+        cuts.push(at);
+        msg('longMsg', `Planning the parts: ${cuts.length} so far (${hms(at)} of ${hms(st.idx.duration)})…`);
+        bar(at / st.idx.duration);
+      }
+      cuts.push(st.idx.duration);
+      prog = { file: st.file.name, size: st.file.size, duration: st.idx.duration, partLen: len, cuts, done: [], err: [] };
+      await writeJson('dub-progress.json', prog);
+    }
+    prog.err = prog.err || [];
+    const n = prog.cuts.length - 1;
+    renderParts();
+    for (let k = 0; k < n; k++) {
+      if (prog.done[k]) continue;
+      if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+      const t0 = prog.cuts[k], t1 = prog.cuts[k + 1];
+      const label = `Part ${k + 1} of ${n} (${hms(t0)} – ${hms(t1)})`;
+      st.part = { k, t0, t1 };
+      st.dur = t1 - t0;
+      st.mix = null; st.mixKey = ''; st.audio = null;
+      renderParts();
+      try {
+        msg('longMsg', `${label}: reading the sound…`);
+        st.audio = await DS.readAudioRange(st.file, st.idx, t0, t1, (f) => bar(f));
+        const saved = await readJson(`part-${pad(k)}.json`);
+        st.segs = saved && saved.segs ? saved.segs : [];
+        renderLines();
+        const save = () => writeJson(`part-${pad(k)}.json`, { t0, t1, segs: segsOut() });
+        if (!st.segs.length || (doDub() && !st.segs.some((s) => s.text))) {
+          msg('longMsg', `${label}: finding the words…`);
+          await findWords(signal);
+          await save();
+        }
+        if (doDub()) {
+          if ($('asr').value === 'loud') throw new Error('Dubbing needs words. In step 2 choose Whisper, an online API or an .srt file.');
+          msg('longMsg', `${label}: translating…`);
+          await translateAll(signal, true);
+          await save();
+          msg('longMsg', `${label}: making the voice…`);
+          await voiceAll(signal);
+          if (st.segs.some((s) => s.err && s.dub && !s.clip)) throw new Error(`Some lines could not be voiced (${(st.segs.find((s) => s.err) || {}).err}).`);
+        }
+        msg('longMsg', `${label}: exporting…`);
+        const fh = await st.dir.getFileHandle(`part-${pad(k)}.mp4`, { create: true });
+        const r = await exportVideo(signal, { fileHandle: fh });
+        await writeJson(`part-${pad(k)}.json`, { t0, t1, segs: segsOut(), outDur: r.plan.total, captions: captionsFor(r.plan).lines.map((l) => ({ start: l.start, end: l.end, text: l.text })) });
+        prog.done[k] = true;
+        prog.err[k] = '';
+        await writeJson('dub-progress.json', prog);
+      } catch (e) {
+        if (e.name !== 'AbortError') { prog.err[k] = e.message; await writeJson('dub-progress.json', prog).catch(() => {}); }
+        throw e;
+      } finally {
+        st.audio = null; st.mix = null;
+        for (const s of st.segs) s.clip = null; // free memory before the next part
+        st.part = null;
+        st.dur = prog.duration;
+        renderParts();
+      }
+    }
+    await joinAll(signal);
+  }
+
+  async function joinAll(signal) {
+    if (!prog || !st.dir) throw new Error('Start the long video first.');
+    const n = prog.cuts.length - 1;
+    const files = [], caps = [];
+    for (let k = 0; k < n; k++) {
+      let f;
+      try { f = await (await st.dir.getFileHandle(`part-${pad(k)}.mp4`)).getFile(); } catch (e) { throw new Error(`Part ${k + 1} is missing in the folder. Press "Choose a folder and start" to make it.`); }
+      files.push(f);
+    }
+    const name = st.file.name.replace(/\.[^.]+$/, '') + (doDub() ? '-dub-' + $('tgtLang').value : '-edit');
+    msg('longMsg', `Joining ${n} parts into ${name}.mp4…`);
+    const out = await (await st.dir.getFileHandle(name + '.mp4', { create: true })).createWritable();
+    const starts = await DS.joinParts(files, out, (f, t) => { bar(f); msg('longMsg', t); }, signal);
+    for (let k = 0; k < n; k++) {
+      const j = await readJson(`part-${pad(k)}.json`);
+      if (j && j.captions) for (const c of j.captions) caps.push({ start: c.start + starts[k], end: c.end + starts[k], text: c.text });
+    }
+    if (caps.length) {
+      const w = await (await st.dir.getFileHandle(name + '.srt', { create: true })).createWritable();
+      await w.write(DS.toSrt(caps));
+      await w.close();
+    }
+    msg('longMsg', `✓ Done! ${name}.mp4${caps.length ? ' and ' + name + '.srt' : ''} are in your folder. You can delete the part-… files.`, 'good');
+    say('✓ Long video ready.');
+  }
+
+  async function pickDir() {
+    if (!window.showDirectoryPicker) throw new Error('This browser cannot save into a folder. Use Chrome or Edge on a computer.');
+    st.dir = await window.showDirectoryPicker({ id: 'dub-long', mode: 'readwrite' });
+  }
+  $('longStart').addEventListener('click', async () => {
+    if (st.busy || !st.file) return;
+    try { await pickDir(); } catch (e) { if (e.name !== 'AbortError') msg('longMsg', e.message, 'err'); return; }
+    run('Long video…', longRun).catch((e) => {
+      if (e.name === 'AbortError') msg('longMsg', 'Stopped. Press "Choose a folder and start" and pick the same folder to continue.');
+      else msg('longMsg', '⚠ ' + e.message + ' Fix it, then press "Choose a folder and start" and pick the same folder to continue.', 'err');
+      renderParts();
+    });
+  });
+  $('longJoin').addEventListener('click', () => {
+    run('Joining…', joinAll).catch((e) => { if (e.name !== 'AbortError') msg('longMsg', '⚠ ' + e.message, 'err'); });
+  });
 
   refreshUi();
   if (!DS.canExport()) say('Open this page in Chrome or Edge on a computer to export videos.');
