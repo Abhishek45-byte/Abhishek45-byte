@@ -28,7 +28,7 @@
   // Dub Studio's own settings ('ds.'), voice settings shared with Voice Studio ('vs.')
   const OWN = ['doDub', 'doEdit', 'asr', 'srcLang', 'asrModel', 'asrPreset', 'asrBase', 'asrApiModel', 'sens', 'tgtLang', 'mt', 'aiPreset', 'aiBase', 'aiModel', 'aiNote',
     'cutSilence', 'zoom', 'subs', 'subSize', 'format', 'fit', 'origVol', 'gapVol', 'maxSpeed', 'cutFillers'];
-  const SHARED = ['provider', 'localVoice', 'localSpeed', 'url', 'energy', 'mirliUrl'];
+  const SHARED = ['provider', 'localVoice', 'localSpeed', 'url', 'energy', 'mirliUrl', 'hfToken'];
   const val = (el) => (el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value);
   const setVal = (el, v) => { if (el.type === 'checkbox') el.checked = v === '1'; else el.value = v; };
   for (const [ids, pre] of [[OWN, 'ds.'], [SHARED, 'vs.']]) {
@@ -74,6 +74,7 @@
     none: 'Keeps the same words and only changes the voice (for example, your cloned voice).',
   };
   const VOICE_HELP = {
+    freeclone: 'Your own voice, free: no key. Upload 15–30 s of your voice here (or record it in Voice Studio → Clone my voice). Each line is made by the free Chatterbox voice AI on Hugging Face: Hindi, English and 21 more languages. Needs internet; free GPU time is limited per day, a free Hugging Face token gives more.',
     local: 'Free, no key. Runs on this computer and downloads the voice once (about 80 MB). Hindi and English only.',
     custom: 'Your own cloned voice from your Kaggle notebook (see Voice Studio → Kaggle server).',
     mirli: 'Mirli on your computer: free voices and voice clones. Voice ID = a saved Mirli voice.',
@@ -88,8 +89,9 @@
     for (const m of ['browser', 'api', 'srt', 'loud']) b.classList.toggle('asr-' + m, $('asr').value === m);
     b.classList.toggle('mt-ai', $('mt').value === 'ai');
     const p = $('provider').value;
-    for (const k of ['p-local', 'p-custom', 'p-mirli', 'p-key']) b.classList.remove(k);
-    b.classList.add(p === 'local' ? 'p-local' : p === 'custom' ? 'p-custom' : p === 'mirli' ? 'p-mirli' : 'p-key');
+    for (const k of ['p-local', 'p-custom', 'p-mirli', 'p-key', 'p-free']) b.classList.remove(k);
+    b.classList.add(p === 'local' ? 'p-local' : p === 'custom' ? 'p-custom' : p === 'mirli' ? 'p-mirli' : p === 'freeclone' ? 'p-free' : 'p-key');
+    b.classList.toggle('p-energy', p === 'custom' || p === 'freeclone');
     $('asrHelp').textContent = ASR_HELP[$('asr').value];
     $('mtHelp').textContent = MT_HELP[$('mt').value] + ($('mt').value === 'ai' && AI_PRESETS[$('aiPreset').value] ? ' ' + AI_PRESETS[$('aiPreset').value].help : '');
     $('providerHelp').textContent = VOICE_HELP[p] || '';
@@ -440,13 +442,16 @@
       localVoice: $('localVoice').value,
       localSpeed: $('localSpeed').value,
       mirliUrl: $('mirliUrl').value.trim(),
+      hfToken: $('hfToken').value.trim(),
+      space: ls.get('vs.space') || '',
       onStatus,
     };
   }
-  const vsig = (c) => [c.provider, c.voice, c.language, c.url, c.localVoice, c.localSpeed, c.energy, c.mirliUrl].join('|');
+  const vsig = (c) => [c.provider, c.provider === 'freeclone' && freeSample ? freeSample.id : '', c.voice, c.language, c.url, c.localVoice, c.localSpeed, c.energy, c.mirliUrl].join('|');
   function checkVoice(c) {
     if (/^(elevenlabs|cartesia|openai)$/.test(c.provider) && !c.key) throw new Error('Add your voice API key first (step 4).');
     if (c.provider === 'custom' && !c.url) throw new Error('Add your voice server URL first (step 4).');
+    if (c.provider === 'freeclone' && !freeSample) throw new Error('Upload your voice sample first (step 4), or record it in Voice Studio → Clone my voice.');
     if (c.provider === 'local' && !/^(hindi|english)$/.test(c.language)) throw new Error('The free browser voice speaks only Hindi and English. Pick ElevenLabs (or your clone) for other languages.');
     if (c.provider === 'local' && (c.language === 'english') !== /^en_/.test(c.localVoice)) throw new Error(`Pick a ${c.language === 'english' ? 'English' : 'Hindi'} free voice to match the language.`);
   }
@@ -466,7 +471,7 @@
     const todo = st.segs.filter((s) => wantsVoice(s) && s.dub && s.clipFor !== sig + '|' + s.dub);
     if (!todo.length) { msg('voiceMsg', 'Every line already has its voice.', 'good'); return; }
     if (c.provider === 'local') await MS.prepareLocalVoice(c, (t) => msg('voiceMsg', t));
-    const par = /^(elevenlabs|cartesia|openai)$/.test(c.provider) ? 3 : 1;
+    const par = /^(elevenlabs|cartesia|openai)$/.test(c.provider) ? 3 : c.provider === 'freeclone' ? 2 : 1;
     let done = 0, failed = 0, k = 0, firstErr = null;
     const workerFn = async () => {
       while (k < todo.length) {
@@ -477,7 +482,7 @@
           if (e.name === 'AbortError') throw e;
           s.err = e.message; failed++;
           firstErr = firstErr || e;
-          if (e.status === 401 || e.status === 400) throw e;
+          if (e.status === 401 || e.status === 400 || e.status === 429) throw e;
         }
         done++;
         bar(done / todo.length);
@@ -490,6 +495,25 @@
     if (failed) msg('voiceMsg', `${failed} line(s) failed: ${firstErr.message} Press the button again to retry them.`, 'err');
     else msg('voiceMsg', `${todo.length} lines voiced.`, 'good');
   }
+  // free clone: the sample is shared with Voice Studio (same browser storage)
+  let freeSample = null;
+  function showFreeSample() {
+    $('freeSample').innerHTML = freeSample
+      ? `✔ Your voice sample is saved (${Math.round(freeSample.seconds)} s). Upload another to change it.`
+      : 'No voice sample yet: upload 15–30 s of your voice, or record it in <a href="../voice-studio/" target="_blank">Voice Studio</a>.';
+  }
+  MS.freeClone.loadSample().then((s) => { freeSample = s; showFreeSample(); });
+  $('freeSampleFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (!$('freeOk').checked) { msg('voiceMsg', 'Tick "This is my own voice" first.', 'err'); return; }
+    try {
+      freeSample = await MS.freeClone.saveSample(f);
+      showFreeSample();
+      msg('voiceMsg', 'Voice sample saved. Press ▶ Test the voice.', 'good');
+    } catch (err) { msg('voiceMsg', 'Could not use that file: ' + err.message, 'err'); }
+  });
   $('voiceAll').addEventListener('click', () => quiet(run('Making the dub voice…', voiceAll)));
   $('testVoice').addEventListener('click', async () => {
     try {

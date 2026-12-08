@@ -192,6 +192,10 @@
     return out.filter((s) => /[\p{L}\p{N}]/u.test(s));
   }
 
+  // Chatterbox Multilingual languages
+  const LANGS = ['ar', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'he', 'hi', 'it', 'ja', 'ko', 'ms', 'nl', 'no', 'pl', 'pt', 'ru', 'sv', 'sw', 'tr', 'zh'];
+  const langCode = (l) => (l === 'english' ? 'en' : !l || l === 'hindi' || l === 'hinglish' || l === 'ur' ? 'hi' : l);
+
   const DELIVERY = { // exaggeration, cfg/pace weight
     calm: [0.35, 0.5],
     normal: [0.5, 0.5],
@@ -207,7 +211,9 @@
   }
 
   async function synthFreeClone(cfg, text, signal) {
-    const hindi = cfg.language !== 'english';
+    const lang = langCode(cfg.language);
+    if (!LANGS.includes(lang)) throw fail(`The free voice clone does not speak this language (${cfg.language}). It speaks Hindi, English and ${LANGS.length - 2} more: ${LANGS.join(', ')}.`, 400);
+    const hindi = lang === 'hi';
     let t = String(text).trim();
     if (hindi && /[a-z]/i.test(t) && MS.hinglishToDevanagari) t = MS.hinglishToDevanagari(t);
     const [ex, pace] = DELIVERY[cfg.energy] || DELIVERY.normal;
@@ -217,7 +223,7 @@
       for (let attempt = 0; ; attempt++) {
         try {
           const path = await uploadRef(cfg, signal, attempt > 0);
-          return await runJob(cfg, [part, hindi ? 'hi' : 'en', { path, meta: { _type: 'gradio.FileData' } }, ex, 0.8, 0, pace], signal, cfg.onStatus);
+          return await runJob(cfg, [part, lang, { path, meta: { _type: 'gradio.FileData' } }, ex, 0.8, 0, pace], signal, cfg.onStatus);
         } catch (e) {
           if (e.name === 'AbortError' || e.status === 400 || e.status === 401 || e.status === 429 || attempt >= 2) throw e;
           await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
@@ -244,5 +250,11 @@
     return prevSynth(cfg, text, prev, next, signal);
   };
 
-  MS.freeClone = { DEFAULT_SPACE, loadSample, saveSample, clearSample, chunks, synth: synthFreeClone };
+  const prevTest = MS.testVoice;
+  MS.testVoice = async function (cfg, text) {
+    if (cfg.provider !== 'freeclone') return prevTest(cfg, text);
+    return URL.createObjectURL(new Blob([await synthFreeClone(cfg, text)], { type: 'audio/wav' }));
+  };
+
+  MS.freeClone = { DEFAULT_SPACE, LANGS, loadSample, saveSample, clearSample, chunks, synth: synthFreeClone };
 })();
