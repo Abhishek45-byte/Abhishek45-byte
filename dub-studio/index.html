@@ -202,6 +202,7 @@
         <div class="field">
           <label for="provider">Voice</label>
           <select id="provider">
+            <option value="freeclone">My cloned voice — free (no key)</option>
             <option value="local">Free voice in the browser (Hindi / English)</option>
             <option value="custom">My voice clone (my Kaggle server)</option>
             <option value="mirli">Mirli on my computer (free)</option>
@@ -231,7 +232,7 @@
           <label for="url">Voice server URL</label>
           <input id="url" type="url" placeholder="https://….trycloudflare.com/tts" />
         </div>
-        <div class="field p-custom">
+        <div class="field p-energy">
           <label for="energy">Delivery</label>
           <select id="energy">
             <option value="calm">Calm</option>
@@ -239,6 +240,17 @@
             <option value="energetic">Energetic YouTuber</option>
             <option value="dramatic">Very dramatic</option>
           </select>
+        </div>
+        <div class="field p-free wide">
+          <label for="hfToken">Hugging Face token (optional, free)</label>
+          <input id="hfToken" type="password" autocomplete="off" placeholder="hf_… (more free GPU time per day; stays in this browser)" />
+        </div>
+        <div class="field p-free wide">
+          <div class="row">
+            <label class="btn file">Upload my voice sample<input type="file" id="freeSampleFile" accept="audio/*,video/*" hidden /></label>
+            <span class="hint" id="freeSample">No voice sample yet.</span>
+          </div>
+          <label class="check"><input type="checkbox" id="freeOk" /> This is my own voice (or I have permission to clone it)</label>
         </div>
         <div class="field p-mirli wide">
           <label for="mirliUrl">Mirli address</label>
@@ -379,6 +391,7 @@
   <script src="../manhwa-studio/js/tts.js"></script>
   <script src="../manhwa-studio/js/localvoice.js"></script>
   <script src="../manhwa-studio/js/compat.js"></script>
+  <script src="../voice-studio/js/freeclone.js"></script>
   <script src="../manhwa-studio/vendor/mp4-muxer.js"></script>
   <script src="vendor/mp4box.all.min.js"></script>
   <script src="js/core.js"></script>
