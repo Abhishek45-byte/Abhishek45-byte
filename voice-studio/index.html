@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Voice Studio</title>
-  <meta name="description" content="Voice tools in your browser: script to voiceover, free Hindi voice, voice clone, record and clean audio." />
+  <meta name="description" content="Voice tools in your browser: free voice clone with no key, script to voiceover, free Hindi voice, record and clean audio." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237c4dff'/%3E%3Crect x='24' y='12' width='16' height='26' rx='8' fill='white'/%3E%3Cpath d='M18 32a14 14 0 0 0 28 0M32 46v8' stroke='white' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -14,7 +14,7 @@
       <span class="logo" aria-hidden="true">🎙</span>
       <div>
         <h1>Voice Studio</h1>
-        <p>Script → voiceover, free Hindi voice, voice clone, record &amp; clean</p>
+        <p>Script → voiceover, free voice clone, free Hindi voice, record &amp; clean</p>
       </div>
     </div>
     <span id="status" class="status" role="status">Ready</span>
@@ -22,7 +22,7 @@
 
   <nav class="tabs" id="tabs" role="tablist">
     <button role="tab" data-tab="tts" class="on">📝 Script → Voice</button>
-    <button role="tab" data-tab="clone">🧬 Clone my voice</button>
+    <button role="tab" data-tab="clone">🧬 Clone my voice (free)</button>
     <button role="tab" data-tab="record">🎚 Record &amp; clean</button>
     <button role="tab" data-tab="hindi">अ Hinglish → Hindi</button>
     <button role="tab" data-tab="server">🛰 Kaggle server</button>
@@ -36,6 +36,7 @@
         <div class="field">
           <label for="provider">Voice</label>
           <select id="provider">
+            <option value="freeclone">My cloned voice — free (no key)</option>
             <option value="local">Free voice in the browser (no server, no key)</option>
             <option value="custom">My voice clone (my Kaggle server)</option>
             <option value="elevenlabs">ElevenLabs</option>
@@ -71,7 +72,7 @@
           <label for="url">Voice server URL</label>
           <input id="url" type="url" placeholder="https://….trycloudflare.com/tts" />
         </div>
-        <div class="field p-custom">
+        <div class="field p-energy">
           <label for="energy">Delivery</label>
           <select id="energy">
             <option value="calm">Calm</option>
@@ -80,6 +81,21 @@
             <option value="dramatic">Very dramatic</option>
           </select>
         </div>
+        <div class="field p-free wide">
+          <label for="hfToken">Hugging Face token (optional, free)</label>
+          <input id="hfToken" type="password" autocomplete="off" placeholder="hf_… (more free GPU time per day; stays in this browser)" />
+        </div>
+        <div class="field p-free wide">
+          <span class="hint" id="freeSample">No voice sample yet.</span>
+        </div>
+        <details class="adv p-free wide">
+          <summary>Other voice Space (advanced)</summary>
+          <div class="field">
+            <label for="space">Hugging Face Space address</label>
+            <input id="space" type="url" placeholder="https://resembleai-chatterbox-multilingual-tts.hf.space" />
+            <small class="hint">Empty = the free Chatterbox Multilingual Space. Any Space with the same "generate_tts_audio" function works.</small>
+          </div>
+        </details>
         <div class="field p-key">
           <label for="key">API key</label>
           <input id="key" type="password" autocomplete="off" placeholder="API key (stays in this browser)" />
@@ -151,8 +167,9 @@
     <!-- ======================= clone ======================= -->
     <section class="tab" data-tab="clone">
       <div class="card">
-        <h2>Clone my voice</h2>
-        <p class="hint">Uses ElevenLabs or Cartesia (choose it in <b>Voice</b> above and add your API key). Record 20–60 seconds of your natural voice, or upload a clean recording. The new voice ID is filled in above, and every tool here then speaks in your voice.</p>
+        <h2>Clone my voice — free</h2>
+        <p class="hint"><b>Free, no key, no account.</b> Record 15–30 seconds of your natural voice (or upload a clean recording) and press 🧬. Every tool here then speaks in your voice, in Hindi or English. Your sample is kept in this browser and sent only to the free voice AI (Chatterbox, on Hugging Face) with each line.</p>
+        <p class="hint">Free GPU time is limited per day. For more, add a free Hugging Face token in <b>Voice</b> above, or use your own <a href="#" data-goto="server">Kaggle voice server</a> (also free). Have an ElevenLabs or Cartesia plan? Choose it in <b>Voice</b> above and this button clones there instead.</p>
         <div class="read" id="readText">Read this aloud, naturally: “Namaste dosto! Aaj hum ek aisi kahani dekhenge jisme ek normal ladka achanak bahut powerful ban jaata hai. Shuruaat mein sab usse kamzor samajhte the, lekin ek raat sab kuch badal gaya. Ek ajeeb system uske saamne aaya aur usne kaha, ab tumhari asli kahani shuru hoti hai. Toh chaliye, bina time waste kiye, shuru karte hain!”</div>
         <div class="row">
           <button class="btn" id="cloneRec" type="button">● Record sample</button>
@@ -160,7 +177,7 @@
           <span class="hint" id="cloneTimer"></span>
         </div>
         <audio id="clonePreview" controls hidden></audio>
-        <div class="grid">
+        <div class="grid p-paidclone">
           <div class="field">
             <label for="cloneName">Voice name</label>
             <input id="cloneName" type="text" value="My voice" maxlength="40" />
@@ -169,6 +186,7 @@
         <label class="check"><input type="checkbox" id="cloneOk" /> This is my own voice (or I have permission to clone it)</label>
         <div class="row">
           <button class="btn primary" id="cloneGo" type="button" disabled>🧬 Clone my voice</button>
+          <button class="btn" id="cloneForget" type="button" hidden>Delete my saved sample</button>
           <span class="hint" id="cloneMsg"></span>
         </div>
       </div>
@@ -280,6 +298,7 @@
   <script>window.MS = { SAMPLE_RATE: 48000 };</script>
   <script src="../manhwa-studio/js/tts.js"></script>
   <script src="../manhwa-studio/js/localvoice.js"></script>
+  <script src="js/freeclone.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
