@@ -33,3 +33,11 @@ body.p-mirli .p-mirli { display: flex; }
   .lines li { grid-template-columns: 1fr; }
   .lines .acts { justify-content: flex-start; max-width: none; }
 }
+
+/* long video mode */
+.long { margin-top: 14px; padding: 12px 14px; border: 1px dashed var(--line, #ccc); border-radius: 12px; }
+.long h3 { margin: 0 0 6px; font-size: 15px; }
+.longparts { margin: 8px 0 0; padding-left: 22px; max-height: 220px; overflow: auto; font-size: 13px; columns: 2; }
+.longparts li.done { color: var(--ok, #138a36); }
+.longparts li.now { font-weight: 700; }
+.longparts li.bad { color: var(--danger, #c62828); }

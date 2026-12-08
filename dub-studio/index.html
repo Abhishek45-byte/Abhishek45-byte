@@ -30,6 +30,28 @@
         <span class="hint" id="videoMeta">No video yet</span>
       </div>
       <video id="srcVideo" controls playsinline hidden></video>
+      <div class="long" id="longCard" hidden>
+        <h3>🕒 Long video: work in parts</h3>
+        <p class="hint" id="longIntro"></p>
+        <div class="grid">
+          <div class="field">
+            <label for="longLen">Part length</label>
+            <select id="longLen">
+              <option value="600">10 min (less memory)</option>
+              <option value="900" selected>15 min</option>
+              <option value="1200">20 min</option>
+              <option value="1800">30 min (strong computer)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="longStart" type="button">📁 Choose a folder and start</button>
+          <button class="btn" id="longJoin" type="button" disabled>🔗 Join the parts into one MP4</button>
+        </div>
+        <p class="hint" id="longMsg">Steps 2–5 below are used for every part. Set them up first.</p>
+        <ol class="longparts" id="longParts"></ol>
+        <p class="hint">10 hours or more, or your own cloned voice for every line? The <a href="https://github.com/Abhishek45-byte/Abhishek45-byte/blob/main/dub-studio/README.md#very-long-videos-10-hours-and-more-on-kaggle" target="_blank" rel="noopener">Kaggle notebook</a> does the same on a free GPU, much faster, and keeps working with the browser closed.</p>
+      </div>
       <div class="two modes">
         <label class="check"><input type="checkbox" id="doDub" checked /> 🎙 Dub it into another language (or a new voice)</label>
         <label class="check"><input type="checkbox" id="doEdit" checked /> ✂ Edit it automatically (cut pauses, zoom, subtitles)</label>
@@ -396,6 +418,7 @@
   <script src="vendor/mp4box.all.min.js"></script>
   <script src="js/core.js"></script>
   <script src="js/media.js"></script>
+  <script src="js/longfile.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
