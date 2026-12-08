@@ -17,7 +17,8 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   /* ---------------- settings ---------------- */
-  const SAVED = ['provider', 'lang', 'localVoice', 'localSpeed', 'energy', 'url', 'script', 'split', 'gap', 'target', 'body'];
+  let freeSample = null; // free clone: { blob, seconds, id } kept in IndexedDB
+  const SAVED = ['space', 'provider', 'lang', 'localVoice', 'localSpeed', 'energy', 'url', 'script', 'split', 'gap', 'target', 'body'];
   for (const id of SAVED) {
     const v = store.get(id);
     if (v != null && $(id)) $(id).value = v;
@@ -29,8 +30,11 @@
   function loadKey() { $('key').value = store.get(keyOf($('provider').value)) || ''; $('voiceId').value = store.get('voice_' + $('provider').value) || ''; }
   $('key').addEventListener('input', () => store.set(keyOf($('provider').value), $('key').value.trim()));
   $('voiceId').addEventListener('input', () => store.set('voice_' + $('provider').value, $('voiceId').value.trim()));
+  $('hfToken').value = store.get('hfToken') || '';
+  $('hfToken').addEventListener('input', () => store.set('hfToken', $('hfToken').value.trim()));
 
   const HELP = {
+    freeclone: 'Your own voice, free: no key, no account. Record your sample once in the "Clone my voice" tab. Each line is made by the free Chatterbox voice AI on Hugging Face (Hindi + English), so it needs internet and takes a few seconds per line. Free GPU time is limited per day: a free Hugging Face token gives more.',
     local: 'Free, no server, no key. Runs on this computer: the first time it downloads the voice (about 80 MB, kept for next time). Hinglish in English letters is read in Hindi. It is a ready-made voice, not your own.',
     custom: 'Your own cloned voice from your Kaggle notebook. See the "Kaggle server" tab: paste the https://….trycloudflare.com/tts link the notebook prints.',
     elevenlabs: 'Paste your ElevenLabs API key. Voice ID: from your voice library, or clone your voice in the "Clone my voice" tab. Multilingual voices handle Hindi.',
@@ -42,6 +46,10 @@
     document.body.classList.toggle('p-local', p === 'local');
     document.body.classList.toggle('p-custom', p === 'custom');
     document.body.classList.toggle('p-key', p === 'elevenlabs' || p === 'cartesia' || p === 'openai');
+    document.body.classList.toggle('p-free', p === 'freeclone');
+    document.body.classList.toggle('p-energy', p === 'freeclone' || p === 'custom');
+    document.body.classList.toggle('p-paid', p === 'elevenlabs' || p === 'cartesia');
+    $('cloneGo').textContent = p === 'elevenlabs' || p === 'cartesia' ? `🧬 Clone my voice on ${p === 'cartesia' ? 'Cartesia' : 'ElevenLabs'}` : '🧬 Clone my voice (free)';
     $('providerHelp').textContent = HELP[p];
     loadKey();
     msg($('testMsg'), '');
@@ -60,13 +68,16 @@
       localVoice: $('localVoice').value,
       localSpeed: $('localSpeed').value,
       energy: $('energy').value,
+      hfToken: $('hfToken').value.trim(),
+      space: $('space').value.trim(),
       onStatus,
     };
   }
-  const sig = (c) => [c.provider, c.voice, c.language, c.url, c.localVoice, c.localSpeed, c.energy].join('|');
+  const sig = (c) => [c.provider, c.provider === 'freeclone' && freeSample ? freeSample.id : '', c.voice, c.language, c.url, c.localVoice, c.localSpeed, c.energy].join('|');
   function checkCfg(c) {
     if ((c.provider === 'elevenlabs' || c.provider === 'cartesia' || c.provider === 'openai') && !c.key) throw new Error('Add your API key first (Voice section).');
     if (c.provider === 'custom' && !c.url) throw new Error('Add your voice server URL first (see the Kaggle server tab).');
+    if (c.provider === 'freeclone' && !freeSample) throw new Error('Record or upload your voice first in the "Clone my voice" tab.');
   }
 
   /* ---------------- audio helpers ---------------- */
@@ -122,6 +133,7 @@
     store.set('tab', name);
   }
   document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  document.addEventListener('click', (e) => { const a = e.target.closest('[data-goto]'); if (a) { e.preventDefault(); showTab(a.dataset.goto); } });
   if (store.get('tab') && document.querySelector(`.tab[data-tab="${store.get('tab')}"]`)) showTab(store.get('tab'));
 
   /* ---------------- test voice ---------------- */
@@ -284,6 +296,7 @@
           clip.err = e.message;
           firstErr = firstErr || e;
           failed++;
+          if (e.status === 429 || e.status === 401) todo.length = 0; // quota used up / bad token: no point going on
         }
         clip.busy = false;
         bar();
@@ -294,6 +307,7 @@
     };
     try {
       if (c.provider === 'local') await worker(); // runs on this computer: one at a time
+      else if (c.provider === 'freeclone') await Promise.all([worker(), worker()]); // shared free GPU: be gentle
       else await Promise.all([worker(), worker(), worker()]);
     } finally {
       task = null;
@@ -348,7 +362,7 @@
   let cloneSample = null;
   async function setCloneSample(blob, secs) {
     try {
-      cloneSample = await MS.toWavSample(blob);
+      cloneSample = (await MS.toWavSample(blob)).wav;
       setAudio($('clonePreview'), cloneSample);
       const s = secs || (await decode(await cloneSample.arrayBuffer())).length / SR;
       $('cloneTimer').textContent = `Sample: ${fmt(s)}${s < 15 ? ' (a bit short: 20–60 s works best)' : ''}`;
@@ -364,7 +378,7 @@
   $('cloneOk').addEventListener('change', cloneReady);
   $('cloneGo').addEventListener('click', async () => {
     const p = $('provider').value;
-    if (p !== 'elevenlabs' && p !== 'cartesia') { msg($('cloneMsg'), 'Choose ElevenLabs or Cartesia in the Voice section first, and add its API key.', 'err'); return; }
+    if (p !== 'elevenlabs' && p !== 'cartesia') return freeCloneGo();
     $('cloneGo').disabled = true;
     msg($('cloneMsg'), 'Cloning your voice…');
     try {
@@ -379,6 +393,42 @@
       cloneReady();
     }
   });
+
+  /* free clone: keep the sample in this browser, speak with Chatterbox */
+  async function freeCloneGo() {
+    $('cloneGo').disabled = true;
+    msg($('cloneMsg'), 'Saving your voice sample…');
+    try {
+      freeSample = await MS.freeClone.saveSample(cloneSample);
+      showFreeSample();
+      $('provider').value = 'freeclone';
+      store.set('provider', 'freeclone');
+      setProvider();
+      msg($('cloneMsg'), 'Saved. Making a test line in your voice (the first one can take up to a minute)…');
+      const english = $('lang').value === 'english';
+      const a = await speak(cfg((t) => msg($('cloneMsg'), t)), english ? 'Hello friends! This is my own cloned voice, and it was free.' : 'Namaste dosto! Ye meri apni aawaz hai, bilkul free.');
+      play(a);
+      msg($('cloneMsg'), 'Done! Your voice is ready and chosen in Voice above ("My cloned voice — free"). Now make a voiceover in "Script → Voice".', 'good');
+      status('Voice cloned (free)');
+    } catch (e) {
+      msg($('cloneMsg'), freeSample ? 'Your sample is saved, but the test line failed: ' + e.message : 'Clone failed: ' + e.message, 'err');
+    } finally {
+      cloneReady();
+    }
+  }
+  function showFreeSample() {
+    $('freeSample').innerHTML = freeSample
+      ? `✔ Your voice sample is saved (${fmt(freeSample.seconds)}). <a href="#" data-goto="clone">Change it</a>`
+      : 'No voice sample yet. <a href="#" data-goto="clone">Record it in "Clone my voice"</a>';
+    $('cloneForget').hidden = !freeSample;
+  }
+  $('cloneForget').addEventListener('click', async () => {
+    await MS.freeClone.clearSample();
+    freeSample = null;
+    showFreeSample();
+    msg($('cloneMsg'), 'Your saved sample is deleted from this browser.');
+  });
+  MS.freeClone.loadSample().then((s) => { freeSample = s; showFreeSample(); });
 
   /* ================= record & clean ================= */
   let source = null, cleaned = null;
