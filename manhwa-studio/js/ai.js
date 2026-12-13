@@ -259,10 +259,12 @@ ${script}
 Suggested chapter points (time - narration at that point):
 ${marks.map((m) => `${fmtTime(m.t)} - ${m.line}`).join('\n')}
 
+SEO (YouTube search): pick one main keyword, e.g. "<series name> manhwa recap in Hindi" (or "manhwa recap in Hindi" when the series is unknown), plus 3-5 related search phrases people really type (series name + "explained", "chapter", main character names, genre such as murim / regression / system / leveling). Use them naturally; never stuff or repeat a keyword list.
+
 Write:
-- title: under 90 characters, curiosity-driven, includes the series name if known.
-- description: 1500-3000 characters. Hook in the first 2 lines, a short spoiler-light summary, a "Chapters" list using the time stamps above (rewrite each label in 2-6 words, first one 0:00), a call to like / subscribe / comment, then 3-5 hashtags on the last line.
-- tags: 15-30 search tags (series name, genre, "manhwa recap", "manhwa explained", character names, language variants), total under 450 characters.
+- title: under 70 characters so it is not cut off, main keyword near the start, curiosity-driven, includes the series name if known.
+- description: 1500-3000 characters. The first 150 characters (shown in search) contain the main keyword and a hook. Then a short spoiler-light summary of 2-3 paragraphs that naturally uses the related phrases, character names and genre. Then a "Chapters" list using the time stamps above (rewrite each label in 2-6 words, first one 0:00). Then a call to like / subscribe / comment, one line saying what the next part will cover, and 3-5 hashtags on the last line.
+- tags: 15-30 search tags (main keyword first, series name and its variants, genre, "manhwa recap", "manhwa explained", "manhwa recap in hindi", character names, language variants), total under 450 characters.
 - hashtags: 3-5, each starting with #.
 - niche: the channel niche in a few words (e.g. "Murim revenge manhwa recaps in Hinglish").
 - thumbnail_text: 2-4 BIG words for the thumbnail.

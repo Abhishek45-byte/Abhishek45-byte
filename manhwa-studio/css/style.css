@@ -306,3 +306,6 @@ body:not(.ears-qwen) .ears-qwen { display: none !important; }
 #panels.locked .pbtns button,
 #panels.locked select,
 #panels.locked input { opacity: 0.5; pointer-events: none; }
+
+/* link styled as a button (Open ChatGPT) */
+a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }

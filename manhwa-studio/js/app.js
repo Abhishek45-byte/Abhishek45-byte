@@ -629,6 +629,7 @@
       comedy: $('optComedy').checked,
     };
   }
+  MS.BUNTY = 'Bunty';
   function ttsSettings() {
     return {
       provider: $('ttsProvider').value,
@@ -651,7 +652,7 @@
     if (v === 'mirli') $('mirliBox').open = true;
     document.body.classList.toggle('tts-clonable', v === 'elevenlabs' || v === 'cartesia');
     $('ttsHelp').textContent = v === 'mirli'
-      ? 'Free, on your computer. Voice = a voice from Mirli\'s Voice Lab (your clone) or "default". Press ⟳ Load my Mirli voices to pick one. Set up the address below (🎛 Mirli on this computer).'
+      ? 'Bunty speaks every line, free, on your computer (Mirli must be open). The Voice box must match the name of your Bunty clone in Mirli\'s Voice Lab; ⟳ Load my Mirli voices fills it in. Mirli address: 🎛 below.'
       : v === 'local'
       ? 'Free and works without any server or key. It runs on this computer: the first time it downloads the voice (about 80 MB, kept for next time). Hinglish written in English letters is read in Hindi. Not your own voice: for that use your voice clone server or ElevenLabs.'
       : v === 'custom'
@@ -734,7 +735,7 @@
         const voiceSet = t.provider === 'local' || t.provider === 'mirli' ? true : t.provider === 'custom' ? !!t.url && !/xxxx|github\.io|\.py(\?|$)/.test(t.url) : !!t.key;
         const free = () => ({ ...t, provider: 'local' });
         if (!voiceSet) {
-          if (kind === 'voice' && !one) { aiProgress(0, 'Set up your voice first (Voice step), or choose "Free voice in the browser".'); return; }
+          if (kind === 'voice' && !one) { aiProgress(0, 'Set up your voice first (Voice step).'); return; }
           notes.push(`voice not set up, so the free browser voice was used`);
           t = free();
         }
@@ -753,7 +754,8 @@
             await voiceIt();
           } catch (e) {
             // your server / key failed completely: fall back to the free voice so the video still talks
-            if (!one || t.provider === 'local' || (e && e.name === 'AbortError')) throw e;
+            // Bunty only: never switch to another voice. In one-click the video keeps going with subtitles.
+            if (!one || t.provider === 'local' || t.provider === 'mirli' || (e && e.name === 'AbortError')) throw e;
             notes.push(`${t.provider === 'custom' ? 'your voice server' : t.provider === 'mirli' ? 'Mirli' : 'the voice service'} failed (${String((e && e.message) || e).replace(/[.\s]+$/, '')}), so the free browser voice was used`);
             t = free();
             await voiceIt();
@@ -917,6 +919,10 @@
     if (meta) {
       await fillMeta(MS.cleanMetadata(meta));
       msgs.push('YouTube title, description and tags filled in.');
+    } else if (items.length && state.panels.some((p) => p.narration) && !$('ytTitle').value.trim()) {
+      // no YouTube text yet: make the thumbnail and SEO title / description / tags from the script
+      await fillMeta(MS.templateMetadata(proj, aiSettings()));
+      msgs.push('Thumbnail and SEO title, description and tags made (YouTube step).');
     }
     $('freeImportMeta').textContent = msgs.join(' ');
     setStatus(msgs[0]);
@@ -1015,20 +1021,21 @@
     const compatOk = mode === 'compat' && !!$('compatBase').value.trim();
     const aiOk = (mode === 'api' && key) || compatOk;
     const own = state.ownScript && state.panels.some((p) => p.narration);
+    const chatgpt = mode === 'free' && state.panels.some((p) => p.narration);
     items.push({
-      ok: aiOk || own,
+      ok: aiOk || own || chatgpt,
       soft: true,
-      text: own ? 'Script: your own script' : compatOk ? `Script AI: free (${$('compatPreset').selectedOptions[0].textContent.split(' (')[0]})` : aiOk ? 'Script AI: Claude key added' : 'Script AI not set up: the video will have no script. Choose "AI, free one-click", add a Claude key, or paste your own script (Script step)',
+      text: own ? 'Script: your own script' : chatgpt ? 'Script: from ChatGPT' : compatOk ? `Script AI: free (${$('compatPreset').selectedOptions[0].textContent.split(' (')[0]})` : aiOk ? 'Script AI: Claude key added' : 'Script: not yet. Get it from ChatGPT (Script step: download sheets, copy the prompt, paste the reply)',
       step: 2,
     });
     const t = ttsSettings();
     const badUrl = t.provider === 'custom' && /xxxx|github\.io|\.py(\?|$)/.test(t.url);
     const voiceOk = t.provider === 'local' || t.provider === 'mirli' ? true : t.provider === 'custom' ? !!t.url && !badUrl : !!t.key;
-    const voiceName = { local: 'free browser voice', mirli: 'Mirli on this computer', custom: 'your voice clone server', elevenlabs: 'ElevenLabs', cartesia: 'Cartesia', openai: 'OpenAI' }[t.provider];
+    const voiceName = { local: 'free browser voice', mirli: 'Bunty (Mirli on this computer)', custom: 'your voice clone server', elevenlabs: 'ElevenLabs', cartesia: 'Cartesia', openai: 'OpenAI' }[t.provider];
     items.push({
       ok: voiceOk,
       soft: true,
-      text: voiceOk ? `Voice: ${voiceName}${t.provider !== 'custom' && t.provider !== 'local' && t.voice ? ' (voice ' + t.voice.slice(0, 10) + '…)' : ''}` : badUrl ? 'Voice: the server URL is wrong (paste the https://….trycloudflare.com/tts link your Kaggle notebook printed). Until then the free browser voice is used' : `Voice: ${voiceName} not set up, so the free browser voice is used (Voice step)`,
+      text: voiceOk ? `Voice: ${voiceName}${t.provider !== 'custom' && t.provider !== 'local' && t.provider !== 'mirli' && t.voice ? ' (voice ' + t.voice.slice(0, 10) + '…)' : ''}` : badUrl ? 'Voice: the server URL is wrong (paste the https://….trycloudflare.com/tts link your Kaggle notebook printed). Until then the free browser voice is used' : `Voice: ${voiceName} not set up, so the free browser voice is used (Voice step)`,
       step: 3,
     });
     if ($('optEars').checked) items.push({ ok: true, text: `Ears: ${$('earsMode').selectedOptions[0].textContent.split(' (')[0]} checks every line`, step: 3 });
@@ -1702,8 +1709,13 @@
     try {
       const voices = await MS.mirliVoices(mirliSettings());
       $('mirliVoiceList').innerHTML = voices.map((v) => `<option value="${esc(v.name || v.id)}">${esc(`${v.kind === 'clone' ? 'Your clone' : v.kind || 'voice'} · ${v.model || ''}`)}</option>`).join('');
+      const bunty = voices.find((v) => /bunty/i.test(v.name || v.id || ''));
       const clone = voices.find((v) => v.kind === 'clone');
-      if (!$('ttsVoice').value && clone) { $('ttsVoice').value = clone.name; $('ttsVoice').dispatchEvent(new Event('change')); }
+      const cur = $('ttsVoice').value.trim();
+      const known = voices.some((v) => (v.name || v.id) === cur);
+      const pick = bunty || (!known && clone);
+      if (pick && (pick.name || pick.id) !== cur) { $('ttsVoice').value = pick.name || pick.id; $('ttsVoice').dispatchEvent(new Event('change')); }
+      if (!bunty) { $('ttsHelp').textContent = `No voice named Bunty in Mirli yet (found: ${voices.map((v) => v.name).slice(0, 8).join(', ') || 'none'}). Clone Bunty in Mirli's Voice Lab and name it "Bunty", then press ⟳ again.`; return; }
       $('ttsHelp').textContent = voices.length
         ? `Mirli has ${voices.length} voice${voices.length === 1 ? '' : 's'}: ${voices.map((v) => v.name + (v.kind === 'clone' ? ' (clone)' : '')).slice(0, 8).join(', ')}. Click the Voice box to pick one.`
         : 'Mirli has no voice ready. Download a speech model in Mirli, or clone your voice in its Voice Lab.';
@@ -1880,8 +1892,12 @@
   ttsHelp();
   document.body.classList.toggle('ears-qwen', $('earsMode').value === 'qwen');
   MS.loadSfxBank().then(() => { if (state.panels.length) { rebuildSfx(); if ($('sfxMode').value !== 'off') $('sfxMeta').textContent = sfxMetaText(); } });
-  if (!['free', 'api', 'compat'].includes($('aiMode').value)) $('aiMode').value = 'compat';
-  if (store.get('aiMode') == null && $('aiKey').value) $('aiMode').value = 'api';
+  // script: ChatGPT free (copy-paste) only; voice: Bunty (the Mirli clone) only
+  $('aiMode').value = 'free';
+  if (store.get('ttsProvider') !== 'mirli') $('ttsVoice').value = ''; // an ElevenLabs / OpenAI id means nothing to Mirli
+  $('ttsProvider').value = 'mirli';
+  if (!$('ttsVoice').value.trim()) $('ttsVoice').value = MS.BUNTY;
+  ttsHelp();
   if (!$('compatBase').value) { const pr = MS.COMPAT_PRESETS[$('compatPreset').value]; $('compatBase').value = pr.base; $('compatModel').value = pr.model; }
   // the old FreeLLMAPI default (3001) → the desktop app's port; 3001 is still found automatically
   if ($('compatPreset').value === 'freellmapi' && /:\/\/localhost:3001\/v1\/?$/.test($('compatBase').value)) {
