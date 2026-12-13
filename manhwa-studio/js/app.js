@@ -680,7 +680,7 @@
     const one = !!opts.oneClick; // one-click: never stop half-way, skip what is not set up
     const notes = [];
     const hasScript = () => P.some((p) => p.narration);
-    const scriptAi = compat ? !!s.compat.base && (!MS.isGeminiBase(s.compat.base) || !!s.compat.key) : !!s.apiKey;
+    const scriptAi = compat ? !!s.compat.base && (!MS.compatNeedsKey(s.compat.base) || !!s.compat.key) : !!s.apiKey;
     // keep the user's own script: Auto-make only adds the voice and YouTube text
     if (kind === 'all' && state.ownScript) kind = 'voice+meta';
     if (one && kind === 'all' && !scriptAi) {
@@ -689,7 +689,7 @@
     }
     if (kind === 'script' && state.ownScript && !confirm('This replaces your own script with an AI-written one. Continue?')) return;
     if (compat && (kind === 'script' || kind === 'all' || kind === 'meta') && !s.compat.base) { aiProgress(0, 'Add the free AI endpoint URL first (Script step).'); return; }
-    if (compat && !one && (kind === 'script' || kind === 'all' || kind === 'meta') && !scriptAi) { aiProgress(0, 'Add your free Gemini API key first (Script step → Get free Gemini key).'); $('compatKey').focus(); return; }
+    if (compat && !one && (kind === 'script' || kind === 'all' || kind === 'meta') && !scriptAi) { aiProgress(0, `Add your free ${MS.compatServiceName(s.compat.base)} API key first (Script step → API key).`); $('compatKey').focus(); return; }
     if (!compat && (kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
     if (!compat && (kind === 'script' || kind === 'all') && !opts.noConfirm) {
       const cost = MS.estimateScriptCost(P.length);
@@ -1019,14 +1019,14 @@
     const items = [];
     const mode = $('aiMode').value;
     const key = !!$('aiKey').value.trim();
-    const compatOk = mode === 'compat' && !!$('compatBase').value.trim() && (!MS.isGeminiBase($('compatBase').value) || !!$('compatKey').value.trim());
+    const compatOk = mode === 'compat' && !!$('compatBase').value.trim() && (!MS.compatNeedsKey($('compatBase').value) || !!$('compatKey').value.trim());
     const aiOk = (mode === 'api' && key) || compatOk;
     const own = state.ownScript && state.panels.some((p) => p.narration);
     const chatgpt = mode === 'free' && state.panels.some((p) => p.narration);
     items.push({
       ok: aiOk || own || chatgpt,
       soft: true,
-      text: own ? 'Script: your own script' : chatgpt ? 'Script: from ChatGPT' : compatOk ? `Script AI: free (${$('compatPreset').selectedOptions[0].textContent.split(' (')[0]})` : aiOk ? 'Script AI: Claude key added' : mode === 'compat' ? 'Script: add your free Gemini key (Script step → Get free Gemini key), then the script is written automatically' : 'Script: not yet. Get it from ChatGPT (Script step: download sheets, copy the prompt, paste the reply)',
+      text: own ? 'Script: your own script' : chatgpt ? 'Script: from ChatGPT' : compatOk ? `Script AI: free (${$('compatPreset').selectedOptions[0].textContent.split(' (')[0]})` : aiOk ? 'Script AI: Claude key added' : mode === 'compat' ? `Script: add your free ${MS.compatServiceName($('compatBase').value)} key (Script step → API key), then the script is written automatically` : 'Script: not yet. Get it from ChatGPT (Script step: download sheets, copy the prompt, paste the reply)',
       step: 2,
     });
     const t = ttsSettings();
@@ -1836,9 +1836,11 @@
   $('templateMeta').addEventListener('click', () => fillMeta(MS.templateMetadata(proj, aiSettings())));
   $('recVoice').addEventListener('click', openRecorder);
   $('oneClick').addEventListener('click', () => oneClick(false));
+  const KEY_PAGES = { gemini: 'https://aistudio.google.com/app/apikey', glm: 'https://open.bigmodel.cn/', zai: 'https://z.ai/' };
   function compatHelp() {
     const pr = MS.COMPAT_PRESETS[$('compatPreset').value];
     $('compatHelp').textContent = pr ? pr.help : '';
+    $('compatGetKey').href = KEY_PAGES[$('compatPreset').value] || KEY_PAGES.gemini;
   }
   $('compatPreset').addEventListener('change', () => {
     const pr = MS.COMPAT_PRESETS[$('compatPreset').value];
@@ -1850,6 +1852,8 @@
   });
   // the free AI was found on another port (e.g. FreeLLMAPI's desktop app at 31415): remember it
   MS.onCompatBase = (base) => {
+    const id = Object.keys(MS.COMPAT_PRESETS).find((k) => MS.COMPAT_PRESETS[k].base === base);
+    if (id && [...$('compatPreset').options].some((o) => o.value === id)) { $('compatPreset').value = id; store.set('compatPreset', id); compatHelp(); }
     $('compatBase').value = base;
     $('compatBase').dispatchEvent(new Event('change'));
     setStatus('Found your AI server at ' + base);
@@ -1896,9 +1900,11 @@
   // script: Gemini free (automatic) or ChatGPT free (copy-paste); voice: Bunty (the Mirli clone) only
   $('aiMode').value = store.get('scriptMode') === 'free' ? 'free' : 'compat';
   $('aiMode').addEventListener('change', () => store.set('scriptMode', $('aiMode').value));
-  if (store.get('compatPreset') !== 'gemini' || !MS.isGeminiBase($('compatBase').value)) {
+  const FREE_KEY = { gemini: MS.isGeminiBase, glm: MS.isGlmBase, zai: MS.isGlmBase };
+  const savedPreset = store.get('compatPreset');
+  if (!FREE_KEY[savedPreset] || !FREE_KEY[savedPreset]($('compatBase').value)) {
     // an old FreeLLMAPI / OpenRouter setup: switch to Gemini (its key is a different one)
-    if (store.get('compatPreset') && store.get('compatPreset') !== 'gemini') $('compatKey').value = '';
+    if (savedPreset && !FREE_KEY[savedPreset]) $('compatKey').value = '';
     $('compatPreset').value = 'gemini';
     $('compatBase').value = MS.COMPAT_PRESETS.gemini.base;
     $('compatModel').value = MS.COMPAT_PRESETS.gemini.model;

@@ -18,15 +18,18 @@
     omniroute: { base: 'http://localhost:20128/v1', model: 'auto/vision', help: 'OmniRoute running on your computer (npm install -g omniroute, then omniroute). Key = an OmniRoute API key from its dashboard. Allow this website in its CORS setting: CORS_ALLOWED_ORIGINS (see README).' },
     freemodel: { base: 'https://freemodel.in/v1', model: 'claude-haiku-5.5', help: 'FreeModel (freemodel.in): paste your fm_… key. claude-haiku-5.5 reads panels well; gpt-6.2-astra, grok-4.7 and deepseek-v4.1-flash-1017 also read images (glm-5.3-flash does not).' },
     gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'auto', help: 'Free key (no credit card): aistudio.google.com → Get API key → Create API key, then paste it in "API key" and press Test. Model "auto" picks the newest free Flash model for your key.' },
+    glm: { base: 'https://open.bigmodel.cn/api/paas/v4', model: 'auto', help: 'Zhipu GLM (bigmodel.cn): paste your API key (it looks like xxxx.yyyy) in "API key" and press Test. Model "auto" uses the free vision model glm-4.6v-flash (then glm-4.1v-thinking-flash, glm-4v-flash). A Z.ai key also works: the app tries Z.ai if bigmodel.cn rejects the key.' },
+    zai: { base: 'https://api.z.ai/api/paas/v4', model: 'auto', help: 'Z.ai (international GLM): paste your API key in "API key" and press Test. Model "auto" uses the free vision model glm-4.6v-flash.' },
     openrouter: { base: 'https://openrouter.ai/api/v1', model: '', help: 'Free key from openrouter.ai. Pick a free vision model (its name ends in :free) in the Model box.' },
   };
 
   function textOf(j) {
     const m = j && j.choices && j.choices[0] && j.choices[0].message;
     if (!m) return '';
-    if (typeof m.content === 'string') return m.content;
-    if (Array.isArray(m.content)) return m.content.map((x) => (typeof x === 'string' ? x : x.text || '')).join('');
-    return '';
+    let t = typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((x) => (typeof x === 'string' ? x : x.text || '')).join('') : '';
+    // thinking models (e.g. glm-4.1v-thinking-flash) may put their reasoning in the reply; GLM also wraps answers in box tokens
+    t = t.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<\|begin_of_box\|>|<\|end_of_box\|>/g, '');
+    return t.trim();
   }
 
   /* ---------------- servers on this computer ---------------- */
@@ -115,13 +118,30 @@
   }
   MS.geminiModel = geminiModel;
 
+  /* ---------------- Zhipu GLM / Z.ai ---------------- */
+  const GLM_HOSTS = ['https://open.bigmodel.cn/api/paas/v4', 'https://api.z.ai/api/paas/v4'];
+  const isGlm = (base) => /open\.bigmodel\.cn|bigmodel\.cn\/api|api\.z\.ai/i.test(base || '');
+  MS.isGlmBase = isGlm;
+  /** Free GLM vision models, best first. */
+  MS.GLM_MODELS = ['glm-4.6v-flash', 'glm-4.1v-thinking-flash', 'glm-4v-flash'];
+  let glmPick = 0; // index into GLM_MODELS that last worked
+  let glmRawImages = false; // send images as bare base64 (older GLM vision models want that)
+  /** Services that only work with a key. */
+  MS.compatNeedsKey = (base) => isGemini(base) || isGlm(base);
+  MS.compatServiceName = (base) => (isGemini(base) ? 'Gemini' : /z\.ai/i.test(base || '') ? 'Z.ai GLM' : isGlm(base) ? 'GLM' : 'AI');
+  const glmModelGone = (status, msg) => (status === 400 || status === 404) && /1211|1221|1222|model|模型/i.test(msg) && !/image|图片|1210/i.test(msg);
+  const glmBadImage = (status, msg) => status === 400 && /image|图片|1210|base64|url/i.test(msg);
+
   /** One chat completion; images are data: URLs. Returns the reply text. */
   MS.compatChat = async function (cfg, prompt, images, signal, retried) {
     if (!cfg.base) throw new Error('Add the AI endpoint URL first (Script step).');
     const gem = isGemini(cfg.base);
-    const model = gem ? await geminiModel(cfg, signal, retried === 'model') : cfg.model || 'auto';
+    const glm = isGlm(cfg.base);
+    if (glm && !cfg.key) throw new Error('Add your GLM API key first (Script step → API key).');
+    const glmAuto = glm && (!cfg.model || cfg.model === 'auto');
+    const model = gem ? await geminiModel(cfg, signal, retried === 'model') : glmAuto ? MS.GLM_MODELS[glmPick] : cfg.model || 'auto';
     const content = [{ type: 'text', text: prompt }];
-    for (const url of images || []) content.push({ type: 'image_url', image_url: { url } });
+    for (const url of images || []) content.push({ type: 'image_url', image_url: { url: glm && glmRawImages ? url.replace(/^data:[^,]*,/, '') : url } });
     const headers = { 'Content-Type': 'application/json' };
     if (cfg.key) headers.Authorization = `Bearer ${cfg.key}`;
     let res;
@@ -134,7 +154,7 @@
           model,
           messages: [{ role: 'user', content: images && images.length ? content : prompt }],
           temperature: 0.8,
-          max_tokens: 8000,
+          max_tokens: glm && model === 'glm-4v-flash' ? 1024 : 8000,
         }),
       });
     } catch (e) {
@@ -155,6 +175,28 @@
       try { const j = JSON.parse(body); msg = (j.error && (j.error.message || j.error)) || j.message || msg; } catch (e) { /* not json */ }
       // the model in the box (or an old saved one) no longer exists: pick one from this key's list and try once more
       if (gem && res.status === 404 && retried !== 'model') return MS.compatChat({ ...cfg, model: 'auto' }, prompt, images, signal, 'model');
+      if (glm) {
+        const left = retried || {};
+        // the free model was renamed or retired: try the next free vision model
+        if (glmAuto && glmModelGone(res.status, msg) && glmPick < MS.GLM_MODELS.length - 1) { glmPick++; return MS.compatChat(cfg, prompt, images, signal, left); }
+        // this model wants bare base64 images instead of data: URLs
+        if (images && images.length && !glmRawImages && glmBadImage(res.status, msg)) { glmRawImages = true; return MS.compatChat(cfg, prompt, images, signal, left); }
+        // a Z.ai key on bigmodel.cn (or the other way round): try the other GLM site once
+        if (res.status === 401 && !left.otherHost) {
+          const other = GLM_HOSTS.find((h) => h.replace(/\/+$/, '') !== cfg.base.replace(/\/+$/, ''));
+          try {
+            const t = await MS.compatChat({ ...cfg, base: other }, prompt, images, signal, { ...left, otherHost: true });
+            cfg.base = other;
+            if (MS.onCompatBase) MS.onCompatBase(other);
+            return t;
+          } catch (e) {
+            if (e.name === 'AbortError') throw e;
+            /* fall through to the first site's error */
+          }
+        }
+        if (res.status === 401) throw new Error('GLM rejected this API key (bigmodel.cn and Z.ai). Copy the key again from your API keys page, or make a new one.');
+        if (res.status === 429 && /1113|balance|余额/i.test(msg)) throw new Error('GLM says the account has no balance for this model. Use Model "auto" (free flash models) or check your GLM account.');
+      }
       if (gem && (res.status === 400 || res.status === 401 || res.status === 403) && /api key|API_KEY/i.test(msg)) throw new Error('Google rejected this Gemini API key. Copy it again from aistudio.google.com → Get API key.');
       if (res.status === 401 || res.status === 403) throw new Error(`The AI endpoint rejected the key (${res.status}): ${msg}`);
       if (res.status === 422 && /vision/i.test(body)) throw new Error('No vision model is enabled. In FreeLLMAPI add a Google (Gemini) key or enable a Vision model in its Fallback Chain.');
