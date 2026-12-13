@@ -61,6 +61,17 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 
 The other script and voice options are only hidden from the menus; their code is still in the app.
 
+## Dub a video (English → Hindi / Hinglish, 3 hours and more)
+
+Open **🎙 Dub a video** (top bar, or `dub.html`). Choose an English video, press **Dub my video**:
+
+1. **English text**: a subtitles file (.srt / .vtt, best), free Whisper speech-to-text in the browser (no key; a model of about 80 MB is downloaded once), or Gemini listening (Gemini key).
+2. **Translation** to Hindi (Devanagari, best for the voice) or Hinglish with the free AI key (Gemini or GLM). Each line is kept short enough for its time. Download the translation as .srt, fix lines in Notepad, upload it again.
+3. **Bunty speaks every line** in Mirli. A line that is still too long is spoken up to 1.35× faster with the pitch kept.
+4. **Save**: the original picture is copied as it is (no re-encoding, so it is fast and keeps the quality), with the dub and a little of the original sound (music, effects). In Chrome / Edge the MP4 is written straight to the place you choose, so 3-hour videos fit. Also: dubbed sound only (.m4a) and Hindi subtitles (.srt).
+
+Long videos take hours (mostly Bunty speaking: about 3,000 lines for 3 hours). Every step saves its progress in the browser: if the tab closes, choose the same video again and press the button to carry on. MP4 (H.264 + AAC) works best; for other files use a subtitles file and *Dubbed sound only*, or convert to MP4 with HandBrake first.
+
 ## What it does
 
 1. **Upload the chapter.** Drop all the chapter images (or a whole folder). They are joined top to bottom in file-name order (`001.jpg`, `002.jpg`, …), so a panel that is split across two images is still cropped as one panel.

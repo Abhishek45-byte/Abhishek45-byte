@@ -141,7 +141,11 @@
     const glmAuto = glm && (!cfg.model || cfg.model === 'auto');
     const model = gem ? await geminiModel(cfg, signal, retried === 'model') : glmAuto ? MS.GLM_MODELS[glmPick] : cfg.model || 'auto';
     const content = [{ type: 'text', text: prompt }];
-    for (const url of images || []) content.push({ type: 'image_url', image_url: { url: glm && glmRawImages ? url.replace(/^data:[^,]*,/, '') : url } });
+    for (const url of images || []) {
+      // { audio: base64, format: 'wav' } = a sound clip (Gemini can listen; used by the video dubber)
+      if (url && typeof url === 'object' && url.audio) content.push({ type: 'input_audio', input_audio: { data: url.audio, format: url.format || 'wav' } });
+      else content.push({ type: 'image_url', image_url: { url: glm && glmRawImages ? url.replace(/^data:[^,]*,/, '') : url } });
+    }
     const headers = { 'Content-Type': 'application/json' };
     if (cfg.key) headers.Authorization = `Bearer ${cfg.key}`;
     let res;
