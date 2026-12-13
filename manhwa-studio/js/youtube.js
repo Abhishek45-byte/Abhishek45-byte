@@ -25,20 +25,34 @@
   }
 
   /** Sign in with Google and get an access token for uploading. */
-  yt.connect = async function (clientId) {
-    if (!clientId) throw new Error('Add your Google OAuth client ID first (see the setup steps).');
-    await loadGis();
-    const token = await new Promise((resolve, reject) => {
+  function requestToken(clientId, prompt) {
+    return new Promise((resolve, reject) => {
       const tc = google.accounts.oauth2.initTokenClient({
         client_id: clientId,
         scope: SCOPES,
         callback: (r) => (r && r.access_token ? resolve(r) : reject(new Error(r && r.error_description || 'Google sign-in failed.'))),
         error_callback: (e) => reject(new Error(e && e.message ? e.message : 'Google sign-in was closed.')),
       });
-      tc.requestAccessToken({ prompt: yt.token ? '' : 'consent' });
+      tc.requestAccessToken({ prompt });
     });
+  }
+
+  function setToken(token) {
     yt.token = token.access_token;
     yt.expires = Date.now() + (token.expires_in || 3600) * 1000;
+  }
+
+  /** Get a fresh access token without asking for consent again (tokens last about 1 hour). */
+  async function refreshToken() {
+    if (!yt.clientId) throw new Error('YouTube sign-in expired. Connect again.');
+    setToken(await requestToken(yt.clientId, ''));
+  }
+
+  yt.connect = async function (clientId) {
+    if (!clientId) throw new Error('Add your Google OAuth client ID first (see the setup steps).');
+    await loadGis();
+    setToken(await requestToken(clientId, yt.token ? '' : 'consent'));
+    yt.clientId = clientId;
     const res = await api('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true');
     const ch = res.items && res.items[0];
     if (!ch) throw new Error('This Google account has no YouTube channel.');
@@ -109,7 +123,14 @@
     if (!url) throw new Error('YouTube did not return an upload address.');
 
     const CHUNK = 16 * 1024 * 1024; // multiple of 256 KiB
-    let pos = 0, fails = 0;
+    let pos = 0, fails = 0, refreshes = 0;
+    /** Ask YouTube how much it has stored. Returns the video id if the upload is already complete. */
+    const askStatus = async () => {
+      const st = await fetch(url, { method: 'PUT', signal, headers: { Authorization: `Bearer ${yt.token}`, 'Content-Range': `bytes */${blob.size}` } });
+      if (st.status === 200 || st.status === 201) return (await st.json()).id;
+      if (st.status === 308) { const range = st.headers.get('Range'); pos = range ? +range.split('-')[1] + 1 : 0; }
+      return null;
+    };
     while (true) {
       if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
       const end = Math.min(blob.size, pos + CHUNK);
@@ -132,9 +153,18 @@
       }
       if (res && res.status === 308) {
         const range = res.headers.get('Range');
-        pos = range ? +range.split('-')[1] + 1 : end;
+        // no Range header = YouTube has stored nothing yet, so start again from byte 0
+        pos = range ? +range.split('-')[1] + 1 : 0;
         fails = 0;
         onProgress && onProgress(pos / blob.size);
+        continue;
+      }
+      if (res && res.status === 401 && refreshes < 3) {
+        // the access token expired during a long upload: get a new one and resume
+        refreshes++;
+        await refreshToken();
+        const id = await askStatus();
+        if (id) { onProgress && onProgress(1); return id; }
         continue;
       }
       if (res && res.status < 500 && res.status !== 429) throw await ytError(res);
@@ -142,10 +172,12 @@
       if (++fails > 8) throw new Error('Upload keeps failing; check your connection and try again.');
       await new Promise((r) => setTimeout(r, Math.min(60000, 1000 * 2 ** fails)));
       try {
-        const st = await fetch(url, { method: 'PUT', headers: { Authorization: `Bearer ${yt.token}`, 'Content-Range': `bytes */${blob.size}` } });
-        if (st.status === 200 || st.status === 201) return (await st.json()).id;
-        if (st.status === 308) { const range = st.headers.get('Range'); pos = range ? +range.split('-')[1] + 1 : 0; }
-      } catch (e) { /* retry */ }
+        const id = await askStatus();
+        if (id) { onProgress && onProgress(1); return id; }
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        /* retry */
+      }
     }
   };
 

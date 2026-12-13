@@ -6,13 +6,15 @@
   const MS = (window.MS = window.MS || {});
 
   MS.Timeline = class {
-    constructor(scroller, canvas, { onSeek, onBoundaryChange }) {
+    constructor(scroller, canvas, { onSeek, onBoundaryChange, canDrag, onDragRefused }) {
       this.scroller = scroller;
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.pps = 24; // pixels per second
       this.onSeek = onSeek;
       this.onBoundaryChange = onBoundaryChange;
+      this.canDrag = canDrag || (() => true);
+      this.onDragRefused = onDragRefused || (() => {});
       this.panels = [];
       this.va = null;
       this.pauses = [];
@@ -141,7 +143,10 @@
     down(e) {
       const x = e.offsetX;
       const b = this.hitBoundary(x);
-      if (b > 0) {
+      if (b > 0 && !this.canDrag()) {
+        this.onDragRefused();
+        this.onSeek(this.tOf(x));
+      } else if (b > 0) {
         this.drag = b;
         this.canvas.setPointerCapture(e.pointerId);
       } else {
@@ -152,7 +157,7 @@
     move(e) {
       const x = e.offsetX;
       if (this.drag == null) {
-        this.canvas.style.cursor = this.hitBoundary(x) > 0 ? 'ew-resize' : 'pointer';
+        this.canvas.style.cursor = this.hitBoundary(x) > 0 && this.canDrag() ? 'ew-resize' : 'pointer';
         return;
       }
       const i = this.drag;

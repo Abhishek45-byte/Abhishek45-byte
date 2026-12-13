@@ -258,19 +258,29 @@
     let done = 0;
     const failed = [];
     let firstErr = null;
-    const worker = async () => {
+    // one controller for all workers: when one stops the run (Cancel, or the service keeps
+    // failing), the others stop too instead of spending credits in the background
+    const inner = new AbortController();
+    const onAbort = () => inner.abort();
+    if (signal) {
+      if (signal.aborted) inner.abort();
+      else signal.addEventListener('abort', onAbort);
+    }
+    let stopErr = null;
+    const runWorker = async () => {
       while (todo.length) {
-        if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        if (inner.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
         // the server is down or the key is wrong: stop instead of failing every panel slowly
         if (!done && failed.length >= 3) throw firstErr;
         const i = todo.shift();
         const p = panels[i];
+        const text = p.narration; // the clip belongs to this exact text, even if it is edited meanwhile
         const prev = panels[i - 1] && panels[i - 1].narration;
         const next = panels[i + 1] && panels[i + 1].narration;
         try {
-          const ab = await synth({ ...cfg, mood: p.mood }, p.narration, prev, next, signal);
+          const ab = await synth({ ...cfg, mood: p.mood }, text, prev, next, inner.signal);
           p.clip = await decodeToMono(ab);
-          p.clipText = p.narration;
+          p.clipText = text;
           p.clipSource = cfg.provider === 'custom' || (cfg.provider === 'mirli' && cfg.voice && cfg.voice !== 'default') ? 'clone' : 'ai';
           p.voiceIssue = null;
           done++;
@@ -283,10 +293,24 @@
         onProgress && onProgress(done + failed.length, total, `Voicing panel ${i + 1} (${done} done${failed.length ? ', ' + failed.length + ' failed' : ''})…`);
       }
     };
-    if (cfg.provider === 'local' || cfg.provider === 'mirli') {
-      if (cfg.provider === 'local') await MS.prepareLocalVoice(cfg, (text) => onProgress && onProgress(0, total, text));
-      await worker(); // one at a time: it runs on this computer
-    } else await Promise.all([worker(), worker(), worker()]);
+    const worker = async () => {
+      try {
+        await runWorker();
+      } catch (e) {
+        if (!stopErr) stopErr = e;
+        inner.abort();
+      }
+    };
+    try {
+      if (cfg.provider === 'local' || cfg.provider === 'mirli') {
+        if (cfg.provider === 'local') await MS.prepareLocalVoice(cfg, (text) => onProgress && onProgress(0, total, text));
+        await worker(); // one at a time: it runs on this computer
+      } else await Promise.all([worker(), worker(), worker()]); // waits until every worker has stopped
+    } finally {
+      if (signal) signal.removeEventListener('abort', onAbort);
+    }
+    if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+    if (stopErr) throw stopErr;
     if (total && !done && firstErr) throw firstErr;
     return { done, failed: failed.map((i) => i + 1), error: firstErr };
   };
