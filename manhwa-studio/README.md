@@ -51,13 +51,13 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 
 **Your work is saved in this browser:** the panel layout, script, effects and YouTube text are saved per chapter. Load the same chapter images again (even after closing the tab) and they come back. **Start fresh** clears them. Voice clips are not saved, because they are too big.
 
-## This setup: ChatGPT free + Bunty voice
+## This setup: Gemini free script + Bunty voice
 
-The app is set up for a no-API workflow:
-
-- **Script:** only **ChatGPT free (copy-paste)**. Script step → *Download panel sheets* → *Copy the prompt* → *Open ChatGPT*, attach the sheets, paste the prompt, send → paste ChatGPT's reply → *Import reply*.
+- **Script (automatic, default): free AI with a key.** In *Free AI service* pick **Google Gemini**, **Zhipu GLM (bigmodel.cn)** or **Z.ai GLM (international)**, paste that service's key in *API key*, press *Test the AI*. For GLM, model *auto* uses the free vision model `glm-4.6v-flash` (then `glm-4.1v-thinking-flash`, `glm-4v-flash`); if bigmodel.cn rejects the key, the app tries Z.ai with it and remembers whichever works.
+- **Gemini key:** get a free key (no credit card) at [aistudio.google.com → Get API key](https://aistudio.google.com/app/apikey), paste it in Script step → *API key*, press *Test the AI*. The key stays in your browser only. Model *auto* picks the newest free Gemini Flash model for your key. After that, *Make my video* / *Auto-make video* writes the script, Bunty voices it, and the thumbnail + SEO text are made, all in one click.
+- **Script (manual): ChatGPT free (copy-paste)**, the second option in *Who writes the script?*. Script step → *Download panel sheets* → *Copy the prompt* → *Open ChatGPT*, attach the sheets, paste the prompt, send → paste ChatGPT's reply → *Import reply*.
 - **Voice:** only **Bunty**, your cloned voice in [Mirli](https://github.com/HamSanders/soundbox) on your own computer (free, no API key). Keep Mirli open, press *⟳ Load my Mirli voices* once, and the voice named "Bunty" is picked. If Mirli is not running, the app does not switch to any other voice; the video keeps its subtitles and tells you to open Mirli.
-- **Thumbnail + SEO:** right after the ChatGPT script is imported, the app makes the thumbnail and an SEO title, description and tags (main keyword first, keyword-rich summary, chapters, hashtags). For an even better description, YouTube step → *Copy ChatGPT prompt (SEO)*, paste it in ChatGPT, and paste the reply back in the Script step.
+- **Thumbnail + SEO:** with Gemini they are written in the one-click run; with ChatGPT, right after the script is imported the app makes the thumbnail and an SEO title, description and tags (main keyword first, keyword-rich summary, chapters, hashtags). For an even better description, YouTube step → *Copy ChatGPT prompt (SEO)*, paste it in ChatGPT, and paste the reply back in the Script step.
 
 The other script and voice options are only hidden from the menus; their code is still in the app.
 

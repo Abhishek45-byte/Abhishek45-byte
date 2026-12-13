@@ -36,7 +36,7 @@
       <div class="step" data-step="1">
         <section class="card oneclick">
           <h2><span class="num">⚡</span> One-click video</h2>
-          <p class="hint-top">Upload a chapter and get the script from ChatGPT (free) in the Script step. Then press the button: Bunty speaks every line, the panels are timed to the voice, and the thumbnail and an SEO-ready title, description and tags are made for you.</p>
+          <p class="hint-top">Upload a chapter and press the button: the free AI (Gemini or GLM key, Script step) reads the panels and writes the script, Bunty speaks every line, the panels are timed to the voice, and the thumbnail and an SEO-ready title, description and tags are made for you. Using ChatGPT copy-paste instead? Import its reply first, then press the button.</p>
           <label class="check"><input type="checkbox" id="optBest" checked /> Only the best parts (drop boring / repeat panels)</label>
           <label class="check"><input type="checkbox" id="optComedy" checked /> Add comedy punchlines</label>
           <label class="check"><input type="checkbox" id="optEars" /> Check every voice line with Ears and remake bad ones (Voice step)</label>
@@ -87,6 +87,7 @@
           <div class="field">
             <label for="aiMode">Who writes the script?</label>
             <select id="aiMode">
+              <option value="compat">Free AI, automatic (Gemini or GLM key)</option>
               <option value="free">ChatGPT free (copy-paste, no API key)</option>
             </select>
           </div>
@@ -116,11 +117,9 @@
             <div class="field">
               <label for="compatPreset">Free AI service</label>
               <select id="compatPreset">
-                <option value="freellmapi">FreeLLMAPI on my computer (many free providers)</option>
-                <option value="omniroute">OmniRoute on my computer (many free providers)</option>
-                <option value="freemodel">FreeModel (freemodel.in, key)</option>
                 <option value="gemini">Google Gemini (free key)</option>
-                <option value="openrouter">OpenRouter (free models)</option>
+                <option value="glm">Zhipu GLM, bigmodel.cn (free key)</option>
+                <option value="zai">Z.ai GLM, international (free key)</option>
               </select>
             </div>
             <div class="field">
@@ -138,7 +137,10 @@
               </div>
             </div>
             <small class="hint" id="compatHelp"></small>
-            <button class="btn" id="compatTest" type="button">▶ Test the AI</button>
+            <div class="btn-row">
+              <a class="btn" id="compatGetKey" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Get free key ↗</a>
+              <button class="btn" id="compatTest" type="button">▶ Test the AI</button>
+            </div>
           </div>
           <div class="field api-only">
             <label for="aiKey">Claude API key</label>
