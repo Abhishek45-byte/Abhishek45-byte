@@ -70,7 +70,7 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
    | Everything else | Alternating zoom in / zoom out / drift | — | Crossfade, slide, zoom |
 
    Every choice can be changed per panel from the dropdowns. "Re-apply auto effects" resets them.
-4. **Upload the voiceover and it syncs automatically.** The app finds the pauses between your sentences and moves to the next panel *on a pause*, giving each panel time in proportion to its "time weight" (busy and tall panels get more). You can fine-tune any panel change by dragging its line on the timeline (it snaps to pauses).
+4. **Upload the voiceover and it syncs automatically.** The app finds the pauses between your sentences and moves to the next panel *on a pause*, giving each panel time in proportion to its "time weight" (busy and tall panels get more). You can fine-tune any panel change by dragging its line on the timeline (it snaps to pauses). Dragged lengths are kept when the timing is recalculated; uploading a new voiceover resets them. With the AI voiceover each panel lasts exactly as long as its line, so dragging is turned off there.
 5. **Optional background music** (off by default; Style step → Music) loops under the narration and gets quieter while you speak.
 6. **Export** a 16:9 (YouTube) or 9:16 (Shorts / Reels) video at 720p, 1080p Full HD, 1440p 2K or 2160p 4K (3840×2160).
    In Chrome or Edge it exports an **MP4 faster than real time**; long videos are written straight to disk. Other browsers record a WebM in real time.

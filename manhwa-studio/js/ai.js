@@ -40,8 +40,7 @@ ${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`;
       }, signal);
       return out.lines;
     } catch (e) {
-      if (e.name === 'AbortError') throw e;
-      throw new Error(errorText(e));
+      throw cancelOr(e, signal);
     }
   };
 
@@ -68,6 +67,14 @@ ${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`;
     return e.message || String(e);
   }
   MS.aiErrorText = errorText;
+
+  /** A cancelled request becomes an AbortError (the SDK reports it as APIUserAbortError); anything else a readable error. */
+  function cancelOr(e, signal) {
+    const A = window.AnthropicSDK && AnthropicSDK.Anthropic;
+    if (e.name === 'AbortError' || (signal && signal.aborted) || (A && A.APIUserAbortError && e instanceof A.APIUserAbortError))
+      return new DOMException('Cancelled', 'AbortError');
+    return new Error(errorText(e));
+  }
 
   /** JPEG (base64, no prefix) of a panel, longest side <= maxSide. */
   MS.panelJpeg = (...a) => panelJpeg(...a);
@@ -196,8 +203,7 @@ Comedy: like a popular Hindi recap creator, add short punchlines and witty one-l
           o.signal
         );
       } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        throw new Error(errorText(e));
+        throw cancelOr(e, o.signal);
       }
       const byNum = new Map(out.panels.map((x) => [x.panel, x]));
       batch.forEach((p, k) => {
@@ -285,11 +291,10 @@ Write:
         output_config: { effort: 'medium', format: AnthropicSDK.betaZodOutputFormat(schema) },
         system: MS.metadataSystem(o),
         messages: [{ role: 'user', content: MS.metadataRequest(proj, o) }],
-      });
+      }, o.signal);
       return MS.cleanMetadata(out);
     } catch (e) {
-      if (e.name === 'AbortError') throw e;
-      throw new Error(errorText(e));
+      throw cancelOr(e, o.signal);
     }
   };
 

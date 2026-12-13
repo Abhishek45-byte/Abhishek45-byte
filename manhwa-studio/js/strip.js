@@ -260,6 +260,7 @@
 
   const decoded = new Set(); // images whose bmp is live, oldest first
   const pending = new Map();
+  const inUse = new Map(); // image -> number of preparePanel calls still waiting to draw it
   let decodedBytes = 0;
   const MAX_DECODED_BYTES = 450e6;
 
@@ -271,7 +272,7 @@
   function evict(keep) {
     for (const im of decoded) {
       if (decodedBytes <= MAX_DECODED_BYTES || decoded.size <= 3) break;
-      if (keep && keep.includes(im)) continue;
+      if ((keep && keep.includes(im)) || inUse.get(im)) continue;
       im.bmp.close();
       im.bmp = null;
       decoded.delete(im);
@@ -355,7 +356,7 @@
   let MAX_CACHE = 14;
   let maxPanelW = 1600;
   const keyOf = (p) => `${p.x0}|${p.x1}|${p.y0}|${p.y1}`;
-  MS.clearPanelCache = () => cache.clear();
+  MS.clearPanelCache = () => { cache.clear(); lowCache.clear(); };
 
   /** Bigger crops for 2K/4K export (fewer kept in memory). */
   MS.setPanelQuality = function (outputHeight) {
@@ -386,9 +387,19 @@
     const key = keyOf(p);
     if (cache.has(key)) return cache.get(key);
     const imgs = imagesFor(strip, p);
-    await Promise.all(imgs.map(MS.ensureImage));
-    imgs.forEach(touch);
-    const entry = cache.get(key) || buildEntry(strip, p);
+    // hold the images so another panel's eviction cannot close them before we draw
+    imgs.forEach((im) => inUse.set(im, (inUse.get(im) || 0) + 1));
+    let entry;
+    try {
+      await Promise.all(imgs.map(MS.ensureImage));
+      imgs.forEach(touch);
+      entry = cache.get(key) || buildEntry(strip, p);
+    } finally {
+      imgs.forEach((im) => {
+        const n = (inUse.get(im) || 1) - 1;
+        if (n > 0) inUse.set(im, n); else inUse.delete(im);
+      });
+    }
     evict(imgs);
     return entry;
   };

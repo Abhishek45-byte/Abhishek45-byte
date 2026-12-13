@@ -92,8 +92,18 @@
     $('earsCheck').disabled = !voiced || !!state.aiTask;
     $('earsRedo').disabled = !voiced || !!state.aiTask || !state.panels.some((p) => p.voiceIssue);
     $('reviewSheet').disabled = !has;
+    // panels must not change while the AI reads or voices them
+    $('panels').classList.toggle('locked', !!state.aiTask);
+    $('panels').querySelectorAll('textarea').forEach((el) => (el.disabled = !!state.aiTask));
+    $('redetect').disabled = !state.strip || !!state.aiTask;
     if ($('readyList')) updateReady();
   }
+
+  const aiBusy = () => {
+    if (!state.aiTask) return false;
+    setStatus('Wait for the AI task to finish (or press Cancel) before changing panels.');
+    return true;
+  };
 
   function setupDrop(dropId, inputId, handler) {
     const drop = $(dropId), input = $(inputId);
@@ -110,6 +120,7 @@
 
   /* ---------------- chapter ---------------- */
   async function loadChapter(files) {
+    if (aiBusy()) return;
     try {
       pause();
       setStatus('Loading images…');
@@ -121,7 +132,6 @@
       $('chapterMeta').textContent =
         `${strip.images.length} image(s)` + (folders.size > 1 ? ` from ${folders.size} folders` : '') +
         ` · ${Math.round(strip.W)} × ${Math.round(strip.H)} px strip`;
-      $('redetect').disabled = false;
       await detect();
       if ($('autoRun').checked && updateReady() && !state.scripted) oneClick(true);
     } catch (e) {
@@ -140,7 +150,7 @@
   }
 
   async function detect(fresh) {
-    if (!state.strip) return;
+    if (!state.strip || aiBusy()) return;
     setStatus('Finding panels…');
     await nextFrame();
     state.shown = 0;
@@ -219,6 +229,22 @@
     $('voiceMeta').textContent = '';
   }
 
+  /**
+   * Panels whose length was set by dragging on the timeline keep that length;
+   * the other panels are scaled so the total stays the same (and in sync with
+   * the voiceover).
+   */
+  function keepManualDurations(P, durs) {
+    if (!P.some((p) => p.manualDur != null)) return durs;
+    const total = durs.reduce((a, b) => a + b, 0);
+    let fixed = 0, free = 0;
+    P.forEach((p, i) => (p.manualDur != null ? (fixed += p.manualDur) : (free += durs[i])));
+    const left = total - fixed;
+    if (free <= 0 || left < P.filter((p) => p.manualDur == null).length * 0.5) return durs; // no room: ignore manual changes
+    const k = left / free;
+    return P.map((p, i) => (p.manualDur != null ? p.manualDur : durs[i] * k));
+  }
+
   function applyTiming() {
     const P = state.panels;
     if (!P.length) return;
@@ -246,6 +272,7 @@
       }
       showTargetNote(0);
     }
+    if (!(state.voice && state.voice.ai)) durs = keepManualDurations(P, durs);
     P.forEach((p, i) => (p.dur = durs[i]));
     MS.layoutTimes(P);
     rebuildSfx();
@@ -451,7 +478,7 @@
         </div>
         <div class="pbody">
           <label>Narration ${p.clip && p.clipText === p.narration ? '<span class="voiced">voiced</span>' : ''}${p.voiceIssue ? ` <span class="ear-bad" title="${esc(p.heard ? 'Heard: ' + p.heard : '')}">👂 ${esc(p.voiceIssue)}</span>` : ''}
-            <textarea data-k="narration" placeholder="AI writes this, or type your own">${esc(p.narration || '')}</textarea></label>
+            <textarea data-k="narration"${state.aiTask ? ' disabled' : ''} placeholder="AI writes this, or type your own">${esc(p.narration || '')}</textarea></label>
           <label>Camera ${p.locked ? '' : '<span class="auto-tag">auto</span>'}
             <select data-k="motion">${optionsHtml(MS.MOTIONS, p.motion)}</select></label>
           <label>Filter <select data-k="filter">${optionsHtml(MS.FILTERS, p.filter)}</select></label>
@@ -484,6 +511,7 @@
         setStatus(state.voice && state.voice.ai ? 'Narration changed — press "Make AI voiceover" to re-voice the changed panels' : 'Narration updated');
       });
       card.querySelector('input[data-k="weight"]').addEventListener('change', (e) => {
+        if (aiBusy()) { e.target.value = p.weight; return; }
         p.weight = Math.max(0.1, +e.target.value || 1);
         applyTiming();
       });
@@ -514,6 +542,7 @@
   }
 
   function panelAction(a, i) {
+    if (aiBusy()) return;
     const P = state.panels;
     if (a === 'del') {
       P.splice(i, 1);
@@ -526,6 +555,7 @@
         p.narration = [p.narration, q.narration].filter(Boolean).join(' ');
         if (p.clip && q.clip) { const c = new Int16Array(p.clip.length + q.clip.length); c.set(p.clip); c.set(q.clip, p.clip.length); p.clip = c; p.clipText = p.narration; }
       }
+      p.manualDur = null;
       refreshPanel(p);
       P.splice(i + 1, 1);
     } else if (a === 'split') {
@@ -557,6 +587,7 @@
       pause();
       setStatus('Decoding voiceover…');
       dropVoice();
+      state.panels.forEach((p) => (p.manualDur = null)); // drags were for the old voiceover
       const V = await MS.decodeVoiceFiles(files, (i, n, name) =>
         setStatus(n > 1 ? `Decoding voiceover part ${i + 1}/${n}: ${name}…` : 'Decoding voiceover…')
       );
@@ -756,7 +787,7 @@
         aiProgress(0.95, 'Writing title, description and tags…');
         try {
           if (!scriptAi) throw new Error('no AI');
-          await writeMeta();
+          await writeMeta(ctrl.signal);
         } catch (e) {
           if (kind === 'meta' || (e && e.name === 'AbortError')) throw e;
           console.warn(e);
@@ -781,8 +812,8 @@
     }
   }
 
-  async function writeMeta() {
-    await fillMeta(await ($('aiMode').value === 'compat' ? MS.writeMetadataCompat : MS.writeMetadata)(proj, aiSettings()));
+  async function writeMeta(signal) {
+    await fillMeta(await ($('aiMode').value === 'compat' ? MS.writeMetadataCompat : MS.writeMetadata)(proj, { ...aiSettings(), signal }));
   }
 
   async function fillMeta(meta) {
@@ -1271,11 +1302,16 @@
 
   const timeline = new MS.Timeline($('tlScroll'), $('tlCanvas'), {
     onSeek: (t) => seek(t),
-    onBoundaryChange: () => {
+    canDrag: () => !(state.voice && state.voice.ai),
+    onBoundaryChange: (i) => {
+      // remember the dragged lengths so later re-timing keeps them
+      state.panels[i - 1].manualDur = state.panels[i - 1].dur;
+      state.panels[i].manualDur = state.panels[i].dur;
       updateCardTimes();
       refreshCaptions();
       drawPreview();
     },
+    onDragRefused: () => setStatus('With the AI voiceover each panel lasts as long as its line. Edit the narration or the time weight instead.'),
   });
   $('tlScroll').addEventListener('scroll', () => timeline.draw());
   window.addEventListener('resize', () => timeline.resize());
@@ -1324,21 +1360,21 @@
       $('progressBar').style.width = (f * 100).toFixed(1) + '%';
       $('progressText').textContent = text;
     };
-    if (musicMode() === 'auto' && !state.autoMusic) { musicSeq++; state.autoMusic = await MS.buildAutoMusic(state.panels); }
-    const music = currentMusic();
-    rebuildSfx();
-    // with a trailer the panels start later: lay the sounds on the trailer's timeline (trailer shots get theirs too)
-    const trailerSfx = !tr.trailer ? state.sfx
-      : $('sfxMode').value === 'off' ? null
-      : MS.buildSfxTrack(tr.proj.panels, dur, +$('optSfxVol').value / 100);
-    const audio = {
-      voice: tr.voice,
-      sfx: trailerSfx,
-      music,
-      envelope: music ? MS.duckEnvelope(xpa, Math.ceil((dur + 2) / MS.FRAME), +$('optMusicVol').value / 100) : null,
-    };
     const t0 = performance.now();
     try {
+      if (musicMode() === 'auto' && !state.autoMusic) { musicSeq++; state.autoMusic = await MS.buildAutoMusic(state.panels); }
+      const music = currentMusic();
+      rebuildSfx();
+      // with a trailer the panels start later: lay the sounds on the trailer's timeline (trailer shots get theirs too)
+      const trailerSfx = !tr.trailer ? state.sfx
+        : $('sfxMode').value === 'off' ? null
+        : MS.buildSfxTrack(tr.proj.panels, dur, +$('optSfxVol').value / 100);
+      const audio = {
+        voice: tr.voice,
+        sfx: trailerSfx,
+        music,
+        envelope: music ? MS.duckEnvelope(xpa, Math.ceil((dur + 2) / MS.FRAME), +$('optMusicVol').value / 100) : null,
+      };
       let blob, ext;
       const opts = { proj: tr.proj, W, H, fps, bitrate, audio, total: dur, onProgress, signal: ctrl.signal, fileHandle, estBytes };
       if (fast) {
