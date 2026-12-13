@@ -51,6 +51,16 @@ The left side shows one step at a time; the steps are also at the top, and **Nex
 
 **Your work is saved in this browser:** the panel layout, script, effects and YouTube text are saved per chapter. Load the same chapter images again (even after closing the tab) and they come back. **Start fresh** clears them. Voice clips are not saved, because they are too big.
 
+## This setup: ChatGPT free + Bunty voice
+
+The app is set up for a no-API workflow:
+
+- **Script:** only **ChatGPT free (copy-paste)**. Script step → *Download panel sheets* → *Copy the prompt* → *Open ChatGPT*, attach the sheets, paste the prompt, send → paste ChatGPT's reply → *Import reply*.
+- **Voice:** only **Bunty**, your cloned voice in [Mirli](https://github.com/HamSanders/soundbox) on your own computer (free, no API key). Keep Mirli open, press *⟳ Load my Mirli voices* once, and the voice named "Bunty" is picked. If Mirli is not running, the app does not switch to any other voice; the video keeps its subtitles and tells you to open Mirli.
+- **Thumbnail + SEO:** right after the ChatGPT script is imported, the app makes the thumbnail and an SEO title, description and tags (main keyword first, keyword-rich summary, chapters, hashtags). For an even better description, YouTube step → *Copy ChatGPT prompt (SEO)*, paste it in ChatGPT, and paste the reply back in the Script step.
+
+The other script and voice options are only hidden from the menus; their code is still in the app.
+
 ## What it does
 
 1. **Upload the chapter.** Drop all the chapter images (or a whole folder). They are joined top to bottom in file-name order (`001.jpg`, `002.jpg`, …), so a panel that is split across two images is still cropped as one panel.

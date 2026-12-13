@@ -36,7 +36,7 @@
       <div class="step" data-step="1">
         <section class="card oneclick">
           <h2><span class="num">⚡</span> One-click video</h2>
-          <p class="hint-top">Upload a chapter and press the button: the AI reads the panels, keeps only the best parts, writes a funny recap script, speaks it in your (cloned) voice, times the panels and adds subtitles.</p>
+          <p class="hint-top">Upload a chapter and get the script from ChatGPT (free) in the Script step. Then press the button: Bunty speaks every line, the panels are timed to the voice, and the thumbnail and an SEO-ready title, description and tags are made for you.</p>
           <label class="check"><input type="checkbox" id="optBest" checked /> Only the best parts (drop boring / repeat panels)</label>
           <label class="check"><input type="checkbox" id="optComedy" checked /> Add comedy punchlines</label>
           <label class="check"><input type="checkbox" id="optEars" /> Check every voice line with Ears and remake bad ones (Voice step)</label>
@@ -87,9 +87,7 @@
           <div class="field">
             <label for="aiMode">Who writes the script?</label>
             <select id="aiMode">
-              <option value="compat">AI, free one-click (FreeLLMAPI / OmniRoute / Gemini / OpenRouter)</option>
-              <option value="free">AI, free copy-paste (ChatGPT / Gemini chat)</option>
-              <option value="api">AI, with my own API keys (paid)</option>
+              <option value="free">ChatGPT free (copy-paste, no API key)</option>
             </select>
           </div>
           <div class="row2">
@@ -151,11 +149,13 @@
               <li><button class="btn" id="freeSheets" type="button" disabled>1. Download panel sheets</button>
                 <small id="freeSheetsMeta">Numbered images of your panels (9 per sheet).</small></li>
               <li><button class="btn" id="freeCopy" type="button" disabled>2. Copy the prompt</button>
-                <small>Open a free AI chat (chatgpt.com, gemini.google.com or claude.ai), attach the sheets, paste the prompt, send. Many sheets? Send them in parts; it keeps the numbering.</small></li>
-              <li><label for="freeReply"><b>3. Paste the AI's reply here</b></label>
+                <a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT ↗</a>
+                <small>In ChatGPT (free account is enough), attach the sheets, paste the prompt and send. Many sheets? Send them in parts; it keeps the numbering.</small></li>
+              <li><label for="freeReply"><b>3. Paste ChatGPT's reply here</b></label>
                 <textarea id="freeReply" rows="4" placeholder='[{"panel": 1, "narration": "…"}, …]'></textarea>
                 <button class="btn" id="freeImport" type="button" disabled>Import reply</button>
-                <small id="freeImportMeta"></small></li>
+                <small id="freeImportMeta"></small>
+                <small>After the import, the thumbnail and an SEO title, description and tags are made automatically (YouTube step). For an even better description, use "Copy ChatGPT prompt" there.</small></li>
             </ol>
           </div>
           <button class="btn primary auto-only" id="autoMake" type="button" disabled>✨ Auto-make video (script + voice + YouTube text)</button>
@@ -194,22 +194,17 @@
       <!-- ============ STEP 3: VOICE ============ -->
       <div class="step" data-step="3">
         <section class="card">
-          <h2><span class="num">3</span> Voice (AI or your voice clone)</h2>
+          <h2><span class="num">3</span> Voice: Bunty</h2>
           <div class="row2">
             <div class="field">
               <label for="ttsProvider">Voice</label>
               <select id="ttsProvider">
-                <option value="local">Free voice in the browser (no server, no key)</option>
-                <option value="mirli">Mirli on my computer (free, my cloned voice)</option>
-                <option value="custom">My voice clone (my server)</option>
-                <option value="elevenlabs">ElevenLabs</option>
-                <option value="openai">OpenAI</option>
-                <option value="cartesia">Cartesia</option>
+                <option value="mirli">Bunty (my cloned voice in Mirli, free, no API)</option>
               </select>
             </div>
             <div class="field key-voice">
               <label for="ttsVoice">Voice ID / name</label>
-              <input type="text" id="ttsVoice" placeholder="voice id" list="mirliVoiceList" />
+              <input type="text" id="ttsVoice" placeholder="Bunty" list="mirliVoiceList" />
               <datalist id="mirliVoiceList"></datalist>
             </div>
           </div>
@@ -238,7 +233,7 @@
             </div>
           </div>
           <div class="mirli-voice">
-            <p class="hint-top">Mirli is a free app that runs voice and sound-effect models on your computer. Clone your voice in its <b>Voice Lab</b>, then pick it here.</p>
+            <p class="hint-top">Bunty is your cloned voice in Mirli, a free app that runs on your computer (no API, no key). Keep Mirli open while you make the voiceover. Press <b>Load my Mirli voices</b> once: the voice named Bunty is picked automatically.</p>
             <div class="btn-row">
               <button class="btn" id="mirliVoices" type="button">⟳ Load my Mirli voices</button>
               <button class="btn" id="mirliTest" type="button">▶ Test the voice</button>
@@ -576,8 +571,8 @@
           <p class="meta" id="ytNiche"></p>
           <button class="btn auto-only" id="aiMeta" type="button" disabled>Write title, description &amp; tags with AI</button>
           <div class="btn-row">
-            <button class="btn free-only" id="freeMetaCopy" type="button" disabled>Copy AI prompt</button>
-            <button class="btn" id="templateMeta" type="button" disabled>Make free (template)</button>
+            <button class="btn free-only" id="freeMetaCopy" type="button" disabled>Copy ChatGPT prompt (SEO)</button>
+            <button class="btn" id="templateMeta" type="button" disabled>Make SEO text + thumbnail (no AI)</button>
           </div>
           <small class="free-only hint">Paste the AI chat's reply into box 3 in the Script step and press Import; it fills these fields.</small>
           <div class="thumb-wrap" id="thumbWrap" hidden>

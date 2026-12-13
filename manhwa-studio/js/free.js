@@ -155,25 +155,34 @@ Reply with ONLY a JSON object, no other text:
   /* ---------------- no-AI template ---------------- */
   const T = {
     hinglish: {
-      title: (s, hook) => (s ? `${s} Recap: ${hook}` : `${hook} | Manhwa Recap Hindi`),
+      title: (s, hook) => (s ? `${s} Manhwa Recap in Hindi: ${hook}` : `${hook} | Manhwa Recap in Hindi`),
+      lead: (s) => (s ? `${s} manhwa recap in Hindi — poori kahani aasaan Hinglish mein, ek hi video mein.` : 'Manhwa recap in Hindi — poori kahani aasaan Hinglish mein, ek hi video mein.'),
+      seo: (s) => `Agar aap ${s ? s + ' manhwa explained in Hindi, ' + s + ' chapter recap' : 'manhwa explained in Hindi, webtoon story Hindi'} ya ek dhamakedaar manhwa story dhundh rahe ho, toh yeh video aapke liye hai.`,
+      next: 'Agla part jaldi aa raha hai — channel subscribe karke bell 🔔 on karo taaki miss na ho.',
       intro: 'Is video mein hum dekhenge',
       chapters: 'Chapters',
       cta: 'Video achhi lagi toh LIKE karo, channel SUBSCRIBE karo aur comment mein batao aage kya hoga! 🔔',
-      tags: ['manhwa recap', 'manhwa recap hindi', 'manhwa explained in hindi', 'manhwa hindi', 'webtoon recap', 'manhwa story', 'anime recap hindi', 'manhwa summary'],
-      hash: ['#manhwa', '#manhwarecap', '#hindi'],
+      tags: ['manhwa recap in hindi', 'manhwa recap', 'manhwa recap hindi', 'manhwa explained in hindi', 'manhwa hindi', 'webtoon recap hindi', 'manhwa story hindi', 'anime recap hindi', 'manhwa summary hindi', 'new manhwa recap'],
+      hash: ['#manhwa', '#manhwarecap', '#manhwahindi', '#hindi'],
       niche: 'Manhwa recaps in Hinglish',
     },
     hindi: {
-      title: (s, hook) => (s ? `${s} की कहानी: ${hook}` : `${hook} | मनह्वा रीकैप`),
+      title: (s, hook) => (s ? `${s} Manhwa Recap in Hindi | ${hook}` : `${hook} | Manhwa Recap in Hindi`),
+      lead: (s) => `${s ? s + ' ' : ''}manhwa recap in Hindi — पूरी कहानी आसान हिंदी में, एक ही वीडियो में।`,
+      seo: (s) => `अगर आप ${s ? s + ' manhwa explained in Hindi या ' + s + ' chapter recap' : 'manhwa explained in Hindi या webtoon story Hindi'} ढूंढ रहे हैं, तो यह वीडियो आपके लिए है।`,
+      next: 'अगला पार्ट जल्द आ रहा है — चैनल सब्सक्राइब करें और बेल 🔔 दबाएं।',
       intro: 'इस वीडियो में देखिए',
       chapters: 'चैप्टर',
       cta: 'वीडियो पसंद आए तो LIKE करें, चैनल SUBSCRIBE करें और कमेंट में बताएं आगे क्या होगा! 🔔',
-      tags: ['manhwa recap hindi', 'manhwa explained in hindi', 'manhwa hindi', 'मनह्वा', 'webtoon hindi', 'manhwa story hindi'],
+      tags: ['manhwa recap in hindi', 'manhwa recap hindi', 'manhwa explained in hindi', 'manhwa hindi', 'मनह्वा', 'webtoon hindi', 'manhwa story hindi', 'new manhwa recap'],
       hash: ['#manhwa', '#manhwarecap', '#hindi'],
       niche: 'Manhwa recaps in Hindi',
     },
     english: {
-      title: (s, hook) => (s ? `${s} Recap: ${hook}` : `${hook} | Manhwa Recap`),
+      title: (s, hook) => (s ? `${s} Manhwa Recap: ${hook}` : `${hook} | Manhwa Recap`),
+      lead: (s) => `${s ? s + ' ' : ''}manhwa recap — the full story explained in one video.`,
+      seo: (s) => `If you are looking for ${s ? s + ' explained, a ' + s + ' chapter recap' : 'manhwa explained, a webtoon story recap'} or a great new manhwa to follow, this video is for you.`,
+      next: 'The next part is coming soon — subscribe and turn on the bell 🔔 so you do not miss it.',
       intro: 'In this video',
       chapters: 'Chapters',
       cta: 'If you enjoyed it, LIKE, SUBSCRIBE and tell me in the comments what happens next! 🔔',
@@ -198,16 +207,19 @@ Reply with ONLY a JSON object, no other text:
     const chapters = marks
       .map((m, k) => `${MS.fmtTime(m.t)} ${firstWords(P[m.panel].narration, 6) || `Part ${k + 1}`}`)
       .join('\n');
-    const seriesTag = o.title ? [o.title, `${o.title} recap`, `${o.title} manhwa`, `${o.title} hindi`] : [];
+    const seriesTag = o.title ? [`${o.title} manhwa recap in hindi`, o.title, `${o.title} recap`, `${o.title} manhwa`, `${o.title} hindi`, `${o.title} explained`] : [];
     const hashtags = [...(o.title ? ['#' + o.title.replace(/[^\p{L}\p{N}]+/gu, '')] : []), ...L.hash].slice(0, 5);
     const description = [
-      title,
+      L.lead(o.title), // the first ~150 characters show in search: main keyword first
       '',
       summary ? `${L.intro}: ${summary}${summary.length >= 600 ? '…' : ''}` : '',
+      '',
+      L.seo(o.title),
       '',
       marks.length > 2 ? `${L.chapters}:\n${chapters}` : '',
       '',
       L.cta,
+      L.next,
       '',
       hashtags.join(' '),
     ].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').trim();
