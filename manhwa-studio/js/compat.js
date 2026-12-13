@@ -17,7 +17,7 @@
     freellmapi: { base: 'http://127.0.0.1:31415/v1', model: 'auto', help: 'FreeLLMAPI on your computer: the desktop app is at port 31415, a server started with npm or Docker at 3001 (the app finds either). Key = the unified key from its Keys page. It must allow this website: set DASHBOARD_ORIGINS (see README), then quit FreeLLMAPI fully and open it again.' },
     omniroute: { base: 'http://localhost:20128/v1', model: 'auto/vision', help: 'OmniRoute running on your computer (npm install -g omniroute, then omniroute). Key = an OmniRoute API key from its dashboard. Allow this website in its CORS setting: CORS_ALLOWED_ORIGINS (see README).' },
     freemodel: { base: 'https://freemodel.in/v1', model: 'claude-haiku-5.5', help: 'FreeModel (freemodel.in): paste your fm_… key. claude-haiku-5.5 reads panels well; gpt-6.2-astra, grok-4.7 and deepseek-v4.1-flash-1017 also read images (glm-5.3-flash does not).' },
-    gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', help: 'Free key from aistudio.google.com → Get API key.' },
+    gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'auto', help: 'Free key (no credit card): aistudio.google.com → Get API key → Create API key, then paste it in "API key" and press Test. Model "auto" picks the newest free Flash model for your key.' },
     openrouter: { base: 'https://openrouter.ai/api/v1', model: '', help: 'Free key from openrouter.ai. Pick a free vision model (its name ends in :free) in the Model box.' },
   };
 
@@ -74,9 +74,52 @@
     return `Nothing answers at ${base}${[31415, 3001].filter((p) => p !== portOf(base)).map((p) => ' or on port ' + p).join('')}. Open the FreeLLMAPI app (or start its server), keep it running, and press Test again. If Chrome asks to let this site reach devices on your local network, press Allow. No server? Choose "Google Gemini (free key)" instead.`;
   }
 
+  /* ---------------- Gemini: pick the model for this key ---------------- */
+  const isGemini = (base) => /generativelanguage\.googleapis\.com/i.test(base || '');
+  MS.isGeminiBase = isGemini;
+  let geminiPick = null; // { key, model }
+
+  /** Best model from Gemini's model list: the newest plain "flash" (not lite / preview / tts / image). */
+  MS.pickGeminiModel = function (ids) {
+    const clean = ids.map((id) => String(id).replace(/^models\//, ''));
+    const ver = (id) => { const m = id.match(/^gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; };
+    const plainFlash = clean.filter((id) => /^gemini-\d+(\.\d+)?-flash$/.test(id));
+    const anyFlash = clean.filter((id) => /^gemini-[\d.]+-flash/.test(id) && !/lite|tts|image|audio|live|embedding|thinking/.test(id));
+    const list = plainFlash.length ? plainFlash : anyFlash.length ? anyFlash : clean.filter((id) => /^gemini-/.test(id) && !/tts|image|embedding|audio|live/.test(id));
+    list.sort((a, b) => ver(b) - ver(a) || a.length - b.length);
+    return list[0] || null;
+  };
+
+  /** The model to use with Gemini: the one set in the Model box, or (for "auto") the best one this key can use. */
+  async function geminiModel(cfg, signal, fresh) {
+    const want = (cfg.model || '').trim();
+    if (want && want !== 'auto' && !fresh) return want;
+    if (!cfg.key) throw new Error('Add your free Gemini API key first (Script step → API key). Get one at aistudio.google.com → Get API key.');
+    if (geminiPick && geminiPick.key === cfg.key && !fresh) return geminiPick.model;
+    let res;
+    try {
+      res = await fetch(cfg.base.replace(/\/+$/, '') + '/models', { signal, headers: { Authorization: `Bearer ${cfg.key}` } });
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      throw new Error('Could not reach Google Gemini (network).');
+    }
+    const body = await res.text();
+    if (res.status === 400 || res.status === 401 || res.status === 403) throw new Error('Google rejected this Gemini API key. Copy it again from aistudio.google.com → Get API key.');
+    if (!res.ok) throw new Error(`Gemini model list failed (${res.status}): ${body.slice(0, 200)}`);
+    let ids = [];
+    try { const j = JSON.parse(body); ids = (j.data || j.models || []).map((m) => m.id || m.name); } catch (e) { /* not json */ }
+    const model = MS.pickGeminiModel(ids);
+    if (!model) throw new Error('No Gemini model is available for this key.');
+    geminiPick = { key: cfg.key, model };
+    return model;
+  }
+  MS.geminiModel = geminiModel;
+
   /** One chat completion; images are data: URLs. Returns the reply text. */
   MS.compatChat = async function (cfg, prompt, images, signal, retried) {
     if (!cfg.base) throw new Error('Add the AI endpoint URL first (Script step).');
+    const gem = isGemini(cfg.base);
+    const model = gem ? await geminiModel(cfg, signal, retried === 'model') : cfg.model || 'auto';
     const content = [{ type: 'text', text: prompt }];
     for (const url of images || []) content.push({ type: 'image_url', image_url: { url } });
     const headers = { 'Content-Type': 'application/json' };
@@ -88,7 +131,7 @@
         signal,
         headers,
         body: JSON.stringify({
-          model: cfg.model || 'auto',
+          model,
           messages: [{ role: 'user', content: images && images.length ? content : prompt }],
           temperature: 0.8,
           max_tokens: 8000,
@@ -110,6 +153,9 @@
     if (!res.ok) {
       let msg = body.slice(0, 300);
       try { const j = JSON.parse(body); msg = (j.error && (j.error.message || j.error)) || j.message || msg; } catch (e) { /* not json */ }
+      // the model in the box (or an old saved one) no longer exists: pick one from this key's list and try once more
+      if (gem && res.status === 404 && retried !== 'model') return MS.compatChat({ ...cfg, model: 'auto' }, prompt, images, signal, 'model');
+      if (gem && (res.status === 400 || res.status === 401 || res.status === 403) && /api key|API_KEY/i.test(msg)) throw new Error('Google rejected this Gemini API key. Copy it again from aistudio.google.com → Get API key.');
       if (res.status === 401 || res.status === 403) throw new Error(`The AI endpoint rejected the key (${res.status}): ${msg}`);
       if (res.status === 422 && /vision/i.test(body)) throw new Error('No vision model is enabled. In FreeLLMAPI add a Google (Gemini) key or enable a Vision model in its Fallback Chain.');
       if (res.status === 429) throw new Error('Free-tier rate limit reached. Wait a minute and press the button again; finished panels are kept.');

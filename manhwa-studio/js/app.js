@@ -680,7 +680,7 @@
     const one = !!opts.oneClick; // one-click: never stop half-way, skip what is not set up
     const notes = [];
     const hasScript = () => P.some((p) => p.narration);
-    const scriptAi = compat ? !!s.compat.base : !!s.apiKey;
+    const scriptAi = compat ? !!s.compat.base && (!MS.isGeminiBase(s.compat.base) || !!s.compat.key) : !!s.apiKey;
     // keep the user's own script: Auto-make only adds the voice and YouTube text
     if (kind === 'all' && state.ownScript) kind = 'voice+meta';
     if (one && kind === 'all' && !scriptAi) {
@@ -689,6 +689,7 @@
     }
     if (kind === 'script' && state.ownScript && !confirm('This replaces your own script with an AI-written one. Continue?')) return;
     if (compat && (kind === 'script' || kind === 'all' || kind === 'meta') && !s.compat.base) { aiProgress(0, 'Add the free AI endpoint URL first (Script step).'); return; }
+    if (compat && !one && (kind === 'script' || kind === 'all' || kind === 'meta') && !scriptAi) { aiProgress(0, 'Add your free Gemini API key first (Script step → Get free Gemini key).'); $('compatKey').focus(); return; }
     if (!compat && (kind === 'script' || kind === 'all') && !s.apiKey) { aiProgress(0, 'Add your Claude API key first.'); $('aiKey').focus(); return; }
     if (!compat && (kind === 'script' || kind === 'all') && !opts.noConfirm) {
       const cost = MS.estimateScriptCost(P.length);
@@ -1018,14 +1019,14 @@
     const items = [];
     const mode = $('aiMode').value;
     const key = !!$('aiKey').value.trim();
-    const compatOk = mode === 'compat' && !!$('compatBase').value.trim();
+    const compatOk = mode === 'compat' && !!$('compatBase').value.trim() && (!MS.isGeminiBase($('compatBase').value) || !!$('compatKey').value.trim());
     const aiOk = (mode === 'api' && key) || compatOk;
     const own = state.ownScript && state.panels.some((p) => p.narration);
     const chatgpt = mode === 'free' && state.panels.some((p) => p.narration);
     items.push({
       ok: aiOk || own || chatgpt,
       soft: true,
-      text: own ? 'Script: your own script' : chatgpt ? 'Script: from ChatGPT' : compatOk ? `Script AI: free (${$('compatPreset').selectedOptions[0].textContent.split(' (')[0]})` : aiOk ? 'Script AI: Claude key added' : 'Script: not yet. Get it from ChatGPT (Script step: download sheets, copy the prompt, paste the reply)',
+      text: own ? 'Script: your own script' : chatgpt ? 'Script: from ChatGPT' : compatOk ? `Script AI: free (${$('compatPreset').selectedOptions[0].textContent.split(' (')[0]})` : aiOk ? 'Script AI: Claude key added' : mode === 'compat' ? 'Script: add your free Gemini key (Script step → Get free Gemini key), then the script is written automatically' : 'Script: not yet. Get it from ChatGPT (Script step: download sheets, copy the prompt, paste the reply)',
       step: 2,
     });
     const t = ttsSettings();
@@ -1862,7 +1863,7 @@
       $('compatHelp').textContent = 'Test failed: ' + e.message;
     }
   });
-  ['aiMode', 'aiKey', 'compatBase', 'compatKey', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'optTarget', 'earsMode'].forEach((id) => $(id).addEventListener('input', updateReady));
+  ['aiMode', 'aiKey', 'compatBase', 'compatKey', 'compatModel', 'ttsProvider', 'ttsKey', 'ttsVoice', 'ttsUrl', 'optTarget', 'earsMode'].forEach((id) => $(id).addEventListener('input', updateReady));
   $('myScriptApply').addEventListener('click', useMyScript);
   $('myScriptFile').addEventListener('change', async (e) => {
     const f = e.target.files[0];
@@ -1892,8 +1893,17 @@
   ttsHelp();
   document.body.classList.toggle('ears-qwen', $('earsMode').value === 'qwen');
   MS.loadSfxBank().then(() => { if (state.panels.length) { rebuildSfx(); if ($('sfxMode').value !== 'off') $('sfxMeta').textContent = sfxMetaText(); } });
-  // script: ChatGPT free (copy-paste) only; voice: Bunty (the Mirli clone) only
-  $('aiMode').value = 'free';
+  // script: Gemini free (automatic) or ChatGPT free (copy-paste); voice: Bunty (the Mirli clone) only
+  $('aiMode').value = store.get('scriptMode') === 'free' ? 'free' : 'compat';
+  $('aiMode').addEventListener('change', () => store.set('scriptMode', $('aiMode').value));
+  if (store.get('compatPreset') !== 'gemini' || !MS.isGeminiBase($('compatBase').value)) {
+    // an old FreeLLMAPI / OpenRouter setup: switch to Gemini (its key is a different one)
+    if (store.get('compatPreset') && store.get('compatPreset') !== 'gemini') $('compatKey').value = '';
+    $('compatPreset').value = 'gemini';
+    $('compatBase').value = MS.COMPAT_PRESETS.gemini.base;
+    $('compatModel').value = MS.COMPAT_PRESETS.gemini.model;
+    ['compatPreset', 'compatBase', 'compatModel', 'compatKey'].forEach((id) => store.set(id, $(id).value));
+  }
   if (store.get('ttsProvider') !== 'mirli') $('ttsVoice').value = ''; // an ElevenLabs / OpenAI id means nothing to Mirli
   $('ttsProvider').value = 'mirli';
   if (!$('ttsVoice').value.trim()) $('ttsVoice').value = MS.BUNTY;
